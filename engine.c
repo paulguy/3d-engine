@@ -3030,6 +3030,23 @@ int fix_line_transform(int sindex, int lindex, int which) {
     return(0);
 }
 
+int clear_waypoints(Sector *sector) {
+    unsigned short firstpoint;
+    unsigned int count;
+
+    if(GET_ACTION(sector->action) == ACTION_WAYPOINT) {
+        decode_waypoint(sector->action,
+                        &firstpoint,
+                        &count);
+        /* don't use the normal refcounted delete function as waypoint arrays aren't included in the refcounted points */
+        if(delete_points(firstpoint, count) < 0) {
+            return(-1);
+        }
+    }
+
+    return(0);
+}
+
 int delete_sector(int sindex) {
     Sector *sector = &(*s)[sindex];
     Sector (*new_s)[];
@@ -3045,6 +3062,10 @@ int delete_sector(int sindex) {
         return(-1);
     }
     if(deref_flat(sector->flat[FLOOR]) < 0) {
+        return(-1);
+    }
+
+    if(clear_waypoints(sector) < 0) {
         return(-1);
     }
 
@@ -3442,23 +3463,6 @@ int set_sector_transform(int sindex, int which,
     if(set_sector_flat(sindex, which,
                        flat->texture, flat->shade, flat->bias, new_m22) < 0) {
         return(-1);
-    }
-
-    return(0);
-}
-
-int clear_waypoints(Sector *sector) {
-    unsigned short firstpoint;
-    unsigned int count;
-
-    if(GET_ACTION(sector->action) == ACTION_WAYPOINT) {
-        decode_waypoint(sector->action,
-                        &firstpoint,
-                        &count);
-        /* don't use the normal refcounted delete function as waypoint arrays aren't included in the refcounted points */
-        if(delete_points(firstpoint, count) < 0) {
-            return(-1);
-        }
     }
 
     return(0);
