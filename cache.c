@@ -247,3 +247,14 @@ int load_tex(unsigned char number, unsigned char **data) {
 
     return(dim);
 }
+
+#ifdef EDITOR
+void cache_flush() {
+    int i;
+
+    for(i = 0; i < TEXSLOTS; i++) {
+        texslot[i].dim = 0;
+        texslot[i].f_number = 0;
+    }
+}
+#endif

@@ -178,6 +178,22 @@ extern Flat (*f)[];
 extern Sector (*s)[];
 extern View_data (*vs)[];
 
+int add_point(float x, float y);
+int add_matrix2x2(float xx, float xy,
+                  float yx, float yy);
+int add_matrix3x2(float xx, float xy, float xz,
+                  float yx, float yy, float yz);
+int add_flat(unsigned char texture,
+             unsigned short shade,
+             unsigned short bias,
+             unsigned short transform);
+int deref_flat(int findex);
+int add_wall(unsigned char texture,
+             unsigned short shade,
+             unsigned short bias,
+             unsigned short transform);
+int deref_wall(int windex);
+
 int split_line(int sindex, int lindex);
 int join_lines(int sindex, int pindex);
 int set_point(int sindex, int pindex,

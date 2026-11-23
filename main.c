@@ -48,14 +48,23 @@
 #include "log.h"
 #include "cache.h"
 
-extern unsigned char mapnum;
-
 /* screen size of the watch minus the bar showing time */
 #define SCREEN_WIDTH (200)
 #define SCREEN_HEIGHT (202)
 /* imprecise, but this is fine */
 #define FRAME_WAIT (20)
 #define MOUSE_SENSITIVITY (0.4)
+
+extern unsigned char mapnum;
+
+int wall_was_stored = 0;
+Point stored_wall_bias;
+Matrix3x2 stored_wall_transform;
+Wall stored_wall;
+int flat_was_stored = 0;
+Point stored_flat_bias;
+Matrix2x2 stored_flat_transform;
+Flat stored_flat;
 
 char *find_non_space(char *str) {
     int i;
@@ -1140,28 +1149,54 @@ int main(int argc, char **argv) {
                             print_data(&h);
                             break;
                         case SDLK_I:
-                            if(target == SEL_POINT) {
-                                if(h_point < 0) {
-                                    fprintf(stderr, "Invalid point!\n");
-                                } else {
-                                    print_point(h_point);
+                            if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                if(target == SEL_POINT) {
+                                    if(h_point < 0) {
+                                        fprintf(stderr, "Invalid point!\n");
+                                    } else {
+                                        print_point(h_point);
+                                    }
+                                } else if(target == SEL_LINE) {
+                                    if(h_line < 0) {
+                                        fprintf(stderr, "Invalid line!\n");
+                                    } else {
+                                        print_line(h_line);
+                                    }
+                                } else if(target == SEL_SECTOR) {
+                                    if(h_sector < 0) {
+                                        fprintf(stderr, "Invalid sector!\n");
+                                    } else {
+                                        print_sector(h_sector);
+                                    }
                                 }
-                            } else if(target == SEL_LINE) {
-                                if(h_line < 0) {
-                                    fprintf(stderr, "Invalid line!\n");
-                                } else {
-                                    print_line(h_line);
-                                }
-                            } else if(target == SEL_SECTOR) {
-                                if(h_sector < 0) {
-                                    fprintf(stderr, "Invalid sector!\n");
-                                } else {
-                                    print_sector(h_sector);
-                                }
+                            } else {
+                                print_view();
                             }
                             break;
-                        case SDLK_V:
-                            print_view();
+                        case SDLK_T:
+                            if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                cache_flush();
+                                fprintf(stderr, "Flushed texture cache.\n");
+                            }
+                            break;
+                        case SDLK_C:
+                            if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                /* copy */
+                                action_which = cursor.y < surface->h / 2 ? CEILING : FLOOR;
+                                if(target == SEL_LINE) {
+                                    memcpy(&stored_wall_bias, &(*p)[(*w)[(*l)[s_line].wall[action_which]].bias], sizeof(Point));
+                                    memcpy(&stored_wall_transform, &(*m32)[(*w)[(*l)[s_line].wall[action_which]].transform], sizeof(Matrix3x2));
+                                    memcpy(&stored_wall, &(*w)[(*l)[s_line].wall[action_which]], sizeof(Wall));
+                                    wall_was_stored = 1;
+                                    fprintf(stderr, "%s wall copied.\n", FLAT_NAMES[action_which]);
+                                } else if(target == SEL_SECTOR) {
+                                    memcpy(&stored_flat_bias, &(*p)[(*f)[(*s)[s_sector].flat[action_which]].bias], sizeof(Point));
+                                    memcpy(&stored_flat_transform, &(*m22)[(*f)[(*s)[s_sector].flat[action_which]].transform], sizeof(Matrix2x2));
+                                    memcpy(&stored_flat, &(*f)[(*s)[s_sector].flat[action_which]], sizeof(Flat));
+                                    flat_was_stored = 1;
+                                    fprintf(stderr, "%s flat copied.\n", FLAT_NAMES[action_which]);
+                                }
+                            }
                             break;
                     }
 
@@ -1428,6 +1463,47 @@ int main(int argc, char **argv) {
                                 break;
                             case SDLK_V:
                                 if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                    int bindex;
+                                    int mindex;
+                                    int fwindex;
+                                    /* paste */
+                                    action_which = cursor.y < surface->h / 2 ? CEILING : FLOOR;
+                                    if(target == SEL_LINE && wall_was_stored) {
+                                        bindex = add_point(stored_wall_bias.x, stored_wall_bias.y);
+                                        if(bindex < 0) {
+                                            break;
+                                        }
+                                        mindex = add_matrix3x2(stored_wall_transform.xx, stored_wall_transform.xy, stored_wall_transform.xz,
+                                                               stored_wall_transform.yx, stored_wall_transform.yy, stored_wall_transform.yz);
+                                        if(mindex < 0) {
+                                            break;
+                                        }
+                                        fwindex = add_wall(stored_wall.texture, stored_wall.shade, bindex, mindex);
+                                        if(fwindex < 0) {
+                                            break;
+                                        }
+                                        deref_wall((*l)[s_line].wall[action_which]);
+                                        (*l)[s_line].wall[action_which] = fwindex;
+                                        fprintf(stderr, "%s wall pasted.\n", FLAT_NAMES[action_which]);
+                                    } else if(target == SEL_SECTOR && flat_was_stored) {
+                                        bindex = add_point(stored_flat_bias.x, stored_flat_bias.y);
+                                        if(bindex < 0) {
+                                            break;
+                                        }
+                                        mindex = add_matrix2x2(stored_flat_transform.xx, stored_flat_transform.xy,
+                                                               stored_flat_transform.yx, stored_flat_transform.yy);
+                                        if(mindex < 0) {
+                                            break;
+                                        }
+                                        fwindex = add_flat(stored_flat.texture, stored_flat.shade, bindex, mindex);
+                                        if(fwindex < 0) {
+                                            break;
+                                        }
+                                        deref_flat((*s)[s_sector].flat[action_which]);
+                                        (*s)[s_sector].flat[action_which] = fwindex;
+                                        fprintf(stderr, "%s flat pasted.\n", FLAT_NAMES[action_which]);
+                                    }
+                                } else {
                                     views_menu();
                                 }
                                 break;

@@ -9,11 +9,18 @@ Hold middle mouse button - Forward/back movement and strafing by mouse
                            movements.
 Hold right mouse button - Turning by mouse movements.
 Click left mouse button - Select point, line and sector.
+I - Print current view position and angle.
+CTRL+I - Print information on any highlighted item in the current mode.
+CTRL+T - Flush texture cache so they're reloaded from files.
+CTRL+C - Line mode:
+           Copy wall parameters.
+         Sector mode:
+           Copy flat parameters.
 
-If an action would affect just a floor or ceiling, which one is determined by
-whether the cursor is on the top or bottom half of the window when the action
-is first initiated, not when completed, in the case of an action which
-requests more input.
+If an action would affect just a floor or ceiling or upper or lower wall, which
+one is determined by whether the cursor is on the top or bottom half of the
+window when the action is first initiated, not when completed, in the case of
+an action which requests more input.
 
 If the editor isn't waiting for text entry or selection of another object:
 J - Point mode:
@@ -55,8 +62,11 @@ CTRL+R - Line mode:
            Calculate line transform based on world angle.
 CTRL+A - Sector mode:
            Manage sector action.
-CTRL+V - Manage views.
-I - Print information on any highlighted item in the current mode.
+CTRL+V - Line mode:
+           Paste wall parameters.
+         Sector mode:
+           Paste flat parameters.
+V - Manage views.
 TAB - Change target mode for actions between point, line and sector modes.
       Also affects which is highlighted for selection and cursor hover.
       Selection is based on which sector the cursor is over or which sector

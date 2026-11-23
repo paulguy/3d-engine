@@ -15,3 +15,7 @@ extern unsigned char *texmem;
 
 int load_tex(unsigned char number, unsigned char **data);
 void age_slots();
+
+#ifdef EDITOR
+void cache_flush();
+#endif
