@@ -984,7 +984,9 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                     wx = (float)x / width * x_ratio * floor_dim;
                     bias.x += bg_pan * floor_dim;
                 }
-                for(y = bottom; y >= 0 && y >= top; y--) {
+                for(y = bottom;
+                    y >= h_2 && y >= top;
+                    y--) {
                     z = floordiff / (h_2 - y) * h_2 / max_offset;
 
                     if(z >= total_distance) {
