@@ -1224,8 +1224,8 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                     bottom_line_tex = (*w)[line->wall[FLOOR]].texture;
                     set_tex(bottom_line_tex, &bottom_line_data, &bottom_line_mask, &bottom_line_shift, &bottom_line_dim);
                 }
-                bias.x = (*p)[(*w)[line->wall[CEILING]].bias].x;
-                bias.y = (*p)[(*w)[line->wall[CEILING]].bias].y;
+                bias.x = (*p)[(*w)[line->wall[FLOOR]].bias].x;
+                bias.y = (*p)[(*w)[line->wall[FLOOR]].bias].y;
                 transform32 = &(*m32)[(*w)[line->wall[FLOOR]].transform];
                 shade = (*w)[line->wall[FLOOR]].shade;
 
