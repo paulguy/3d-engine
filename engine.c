@@ -2909,6 +2909,8 @@ void move_point(int pindex,
                 float x, float y) {
     (*p)[pindex].x = x;
     (*p)[pindex].y = y;
+
+    place_view_somewhere_sensible();
 }
 
 int set_line_wall(int lindex, int which,
