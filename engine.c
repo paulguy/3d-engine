@@ -226,44 +226,44 @@ unsigned int encode_warp(unsigned short map,
 }
 
 #ifdef EDITOR
-void print_data(Header *h) {
+void print_data() {
     int i;
     unsigned short firstpoint;
     unsigned int count;
     unsigned char map;
     unsigned char view;
 
-    LOG("%hu %hu %hu %hu %hu %hu %hu %hu %hu\n", h->points, h->matrix2x2s, h->matrix3x2s, h->walls, h->lines, h->flats, h->sectors, h->links, h->views);
+    LOG("%hu %hu %hu %hu %hu %hu %hu %hu %hu\n", h.points, h.matrix2x2s, h.matrix3x2s, h.walls, h.lines, h.flats, h.sectors, h.links, h.views);
 
-    for(i = 0; i < h->points; i++) {
+    for(i = 0; i < h.points; i++) {
         LOG("%d Point %f %f\n", i, (*p)[i].x, (*p)[i].y);
     }
 
-    for(i = 0; i < h->matrix2x2s; i++) {
+    for(i = 0; i < h.matrix2x2s; i++) {
         LOG("%d Matrix2x2 %f %f %f %f\n", i, (*m22)[i].xx, (*m22)[i].xy, (*m22)[i].yx, (*m22)[i].yy);
     }
 
-    for(i = 0; i < h->matrix3x2s; i++) {
+    for(i = 0; i < h.matrix3x2s; i++) {
         LOG("%d Matrix3x2 %f %f %f %f %f %f\n", i, (*m32)[i].xx, (*m32)[i].xy, (*m32)[i].xz, (*m32)[i].yx, (*m32)[i].yy, (*m32)[i].yz);
     }
 
-    for(i = 0; i < h->walls; i++) {
+    for(i = 0; i < h.walls; i++) {
         LOG("%d Wall %hhu %02hX %hu %hu\n", i,
             (*w)[i].texture, (*w)[i].shade, (*w)[i].bias, (*w)[i].transform);
     }
 
-    for(i = 0; i < h->lines; i++) {
+    for(i = 0; i < h.lines; i++) {
         LOG("%d Line %hu %hu %hu %hu\n", i,
             (*l)[i].point, (*l)[i].sector,
             (*l)[i].wall[CEILING], (*l)[i].wall[FLOOR]);
     }
 
-    for(i = 0; i < h->flats; i++) {
+    for(i = 0; i < h.flats; i++) {
         LOG("%d Flat %hhu %02hX %hu %hu\n", i,
             (*f)[i].texture, (*f)[i].shade, (*f)[i].bias, (*f)[i].transform);
     }
 
-    for(i = 0; i < h->sectors; i++) {
+    for(i = 0; i < h.sectors; i++) {
         LOG("%d Sector %f %f %hu %hu %hu %hhu ", i,
             (*s)[i].height[CEILING], (*s)[i].height[FLOOR],
             (*s)[i].flat[CEILING], (*s)[i].flat[FLOOR],
@@ -288,6 +288,181 @@ void print_data(Header *h) {
     LOG("View %hu %f %f %f %f %f %f\n",
         v.start, v.pos.x, v.pos.y,
         v.angle, v.startheight, v.height, v.fov);
+}
+
+int delete_points(int pindex, int amount);
+int delete_matrix2x2(int m22index);
+int delete_matrix3x2(int m32index);
+int delete_wall(int windex);
+int delete_flat(int findex);
+
+void show_unreferenced(int clean) {
+    int i, j;
+    unsigned short firstpoint;
+    unsigned int count;
+    int found;
+
+    for(i = 0; i < h.points; i++) {
+        if(point_refs[i] == 0) {
+            LOG("%d Point %f %f\n", i, (*p)[i].x, (*p)[i].y);
+
+            if(clean) {
+                found = 0;
+                for(j = 0; j < h.walls; j++) {
+                    if((*w)[j].bias == i) {
+                        LOG("... but referenced by wall %d.\n", j);
+                        found = 1;
+                    }
+                }
+
+                for(j = 0; j < h.lines; j++) {
+                    if((*l)[j].point == i) {
+                        LOG("... but referenced by line %d.\n", j);
+                        found = 1;
+                    }
+                }
+
+                for(j = 0; j < h.flats; j++) {
+                    if((*f)[j].bias == i) {
+                        LOG("... but referenced by flat %d.\n", j);
+                        found = 1;
+                    }
+                }
+
+                for(j = 0; j < h.sectors; j++) {
+                    if(GET_ACTION((*s)[j].action) == ACTION_WAYPOINT) {
+                        decode_waypoint((*s)[j].action, &firstpoint, &count);
+                        if(i >= firstpoint && i < firstpoint + count) {
+                            LOG("... but referenced by sector %d waypoint.\n", j);
+                        found = 1;
+                        }
+                    }
+                }
+
+                for(j = 0; j < h.views; j++) {
+                    if((*vs)[j].pos == i) {
+                        LOG("... but referenced by view %d.\n", j);
+                        found = 1;
+                    }
+                }
+
+                if(found == 0) {
+                    if(delete_points(i, 1) < 0) {
+                        return;
+                    }
+
+                    /* scan the same index again because it's now a new point */
+                    i--;
+                }
+            }
+        }
+    }
+
+    for(i = 0; i < h.matrix2x2s; i++) {
+        if(m22_refs[i] == 0) {
+            LOG("%d Matrix2x2 %f %f %f %f\n", i, (*m22)[i].xx, (*m22)[i].xy, (*m22)[i].yx, (*m22)[i].yy);
+
+            if(clean) {
+                found = 0;
+                for(j = 0; j < h.flats; j++) {
+                    if((*f)[j].transform == i) {
+                        LOG("... but referenced by flat %d.\n", j);
+                        found = 1;
+                    }
+                }
+
+                if(found == 0) {
+                    if(delete_matrix2x2(i) < 0) {
+                        return;
+                    }
+
+                    i--;
+                }
+            }
+        }
+    }
+
+    for(i = 0; i < h.matrix3x2s; i++) {
+        if(m32_refs[i] == 0) {
+            LOG("%d Matrix3x2 %f %f %f %f %f %f\n", i, (*m32)[i].xx, (*m32)[i].xy, (*m32)[i].xz, (*m32)[i].yx, (*m32)[i].yy, (*m32)[i].yz);
+
+            if(clean) {
+                found = 0;
+                for(j = 0; j < h.walls; j++) {
+                    if((*w)[j].transform == i) {
+                        LOG("... but referenced by wall %d.\n", j);
+                        found = 1;
+                    }
+                }
+
+                if(found == 0) {
+                    if(delete_matrix3x2(i) < 0) {
+                        return;
+                    }
+
+                    i--;
+                }
+            }
+        }
+    }
+
+    for(i = 0; i < h.walls; i++) {
+        if(wall_refs[i] == 0) {
+            LOG("%d Wall %hhu %02hX %hu %hu\n", i,
+                (*w)[i].texture, (*w)[i].shade, (*w)[i].bias, (*w)[i].transform);
+
+            if(clean) {
+                found = 0;
+                for(j = 0; j < h.lines; j++) {
+                    if((*l)[j].wall[CEILING] == i) {
+                        LOG("... but referenced by line %d ceiling.\n", j);
+                        found = 1;
+                    }
+                    if((*l)[j].wall[FLOOR] == i) {
+                        LOG("... but referenced by line %d floor.\n", j);
+                        found = 1;
+                    }
+                }
+
+                if(found == 0) {
+                    if(delete_wall(i) < 0) {
+                        return;
+                    }
+
+                    i--;
+                }
+            }
+        }
+    }
+
+    for(i = 0; i < h.flats; i++) {
+        if(flat_refs[i] == 0) {
+            LOG("%d Flat %hhu %02hX %hu %hu\n", i,
+                (*f)[i].texture, (*f)[i].shade, (*f)[i].bias, (*f)[i].transform);
+
+            if(clean) {
+                found = 0;
+                for(j = 0; j < h.sectors; j++) {
+                    if((*s)[j].flat[CEILING] == i) {
+                        LOG("... but referenced by sector %d ceiling.\n", j);
+                        found = 1;
+                    }
+                    if((*s)[j].flat[FLOOR] == i) {
+                        LOG("... but referenced by sector %d floor.\n", j);
+                        found = 1;
+                    }
+                }
+
+                if(found == 0) {
+                    if(delete_flat(i) < 0) {
+                        return;
+                    }
+
+                    i--;
+                }
+            }
+        }
+    }
 }
 #endif
 
@@ -359,7 +534,7 @@ int engine_load(unsigned char number, unsigned char view) {
     /* just let it error out on pebble rather than use the memory on loading a blank map */
     if(!map_exists_p(number)) {
         init_map();
-        print_data(&h);
+        print_data();
         return(0);
     }
 #endif
@@ -561,15 +736,17 @@ int engine_load(unsigned char number, unsigned char view) {
     close_map_p();
 
 #ifdef EDITOR
-    print_data(&h);
-#else
+    print_data();
+#endif
+
+    /* don't skip initial action when in editor mode, either */
+
     /* get new sector and perform its action while preventing recursive warps */
-    sector = &(*s)[v.start];
+    Sector *sector = &(*s)[v.start];
     if(GET_ACTION(sector->action) != ACTION_WARP) {
         /* ignore return value because a new map was loaded */
         do_action(sector);
     }
-#endif
 
 #ifdef BROKEN_MATH
     LOG("Post-load %d bytes\n", heap_bytes_free());
@@ -2199,38 +2376,44 @@ int add_matrix2x2(float xx, float xy,
     return(h.matrix2x2s-1);
 }
 
-int deref_matrix2x2(int m22index) {
+int delete_matrix2x2(int m22index) {
     Matrix2x2 (*new_m22)[];
     int *new_m22_refs;
     int i;
 
-    m22_refs[m22index]--;
-    if(m22_refs[m22index] == 0) {
-        if(m22index < h.matrix2x2s - 1) {
-            /* if this isn't the last entry, shift everything back and repoint everything */
-            memmove(&(*m22)[m22index], &(*m22)[m22index+1], sizeof(Matrix2x2) * (h.matrix2x2s - (m22index + 1)));
-            memmove(&m22_refs[m22index], &m22_refs[m22index+1], sizeof(int) * (h.matrix2x2s - (m22index + 1)));
-            /* flat */
-            for(i = 0; i < h.flats; i++) {
-                if((*f)[i].transform > m22index) {
-                    (*f)[i].transform--;
-                }
+    if(m22index < h.matrix2x2s - 1) {
+        /* if this isn't the last entry, shift everything back and repoint everything */
+        memmove(&(*m22)[m22index], &(*m22)[m22index+1], sizeof(Matrix2x2) * (h.matrix2x2s - (m22index + 1)));
+        memmove(&m22_refs[m22index], &m22_refs[m22index+1], sizeof(int) * (h.matrix2x2s - (m22index + 1)));
+        /* flat */
+        for(i = 0; i < h.flats; i++) {
+            if((*f)[i].transform > m22index) {
+                (*f)[i].transform--;
             }
         }
-        /* resize the arrays */
-        new_m22 = realloc(m22, (h.matrix2x2s - 1) * sizeof(Matrix2x2));
-        if(new_m22 == NULL) {
-            LOG("realloc() failed\n");
-            return(-1);
-        }
-        m22 = new_m22;
-        new_m22_refs = realloc(m22_refs, (h.matrix2x2s - 1) * sizeof(int));
-        if(new_m22_refs == NULL) {
-            LOG("realloc() failed\n");
-            return(-1);
-        }
-        m22_refs = new_m22_refs;
-        h.matrix2x2s--;
+    }
+    /* resize the arrays */
+    new_m22 = realloc(m22, (h.matrix2x2s - 1) * sizeof(Matrix2x2));
+    if(new_m22 == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    m22 = new_m22;
+    new_m22_refs = realloc(m22_refs, (h.matrix2x2s - 1) * sizeof(int));
+    if(new_m22_refs == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    m22_refs = new_m22_refs;
+    h.matrix2x2s--;
+
+    return(0);
+}
+
+int deref_matrix2x2(int m22index) {
+    m22_refs[m22index]--;
+    if(m22_refs[m22index] == 0) {
+        return(delete_matrix2x2(m22index));
     }
 
     return(0);
@@ -2312,38 +2495,44 @@ int add_matrix3x2(float xx, float xy, float xz,
     return(h.matrix3x2s-1);
 }
 
-int deref_matrix3x2(int m32index) {
+int delete_matrix3x2(int m32index) {
     Matrix3x2 (*new_m32)[];
     int *new_m32_refs;
     int i;
 
-    m32_refs[m32index]--;
-    if(m32_refs[m32index] == 0) {
-        if(m32index < h.matrix3x2s - 1) {
-            /* if this isn't the last entry, shift everything back and repoint everything */
-            memmove(&(*m32)[m32index], &(*m32)[m32index+1], sizeof(Matrix3x2) * (h.matrix3x2s - (m32index + 1)));
-            memmove(&m32_refs[m32index], &m32_refs[m32index+1], sizeof(int) * (h.matrix3x2s - (m32index + 1)));
-            /* wall */
-            for(i = 0; i < h.walls; i++) {
-                if((*w)[i].transform > m32index) {
-                    (*w)[i].transform--;
-                }
+    if(m32index < h.matrix3x2s - 1) {
+        /* if this isn't the last entry, shift everything back and repoint everything */
+        memmove(&(*m32)[m32index], &(*m32)[m32index+1], sizeof(Matrix3x2) * (h.matrix3x2s - (m32index + 1)));
+        memmove(&m32_refs[m32index], &m32_refs[m32index+1], sizeof(int) * (h.matrix3x2s - (m32index + 1)));
+        /* wall */
+        for(i = 0; i < h.walls; i++) {
+            if((*w)[i].transform > m32index) {
+                (*w)[i].transform--;
             }
         }
-        /* resize the arrays */
-        new_m32 = realloc(m32, (h.matrix3x2s - 1) * sizeof(Matrix3x2));
-        if(new_m32 == NULL) {
-            LOG("realloc() failed\n");
-            return(-1);
-        }
-        m32 = new_m32;
-        new_m32_refs = realloc(m32_refs, (h.matrix3x2s - 1) * sizeof(int));
-        if(new_m32_refs == NULL) {
-            LOG("realloc() failed\n");
-            return(-1);
-        }
-        m32_refs = new_m32_refs;
-        h.matrix3x2s--;
+    }
+    /* resize the arrays */
+    new_m32 = realloc(m32, (h.matrix3x2s - 1) * sizeof(Matrix3x2));
+    if(new_m32 == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    m32 = new_m32;
+    new_m32_refs = realloc(m32_refs, (h.matrix3x2s - 1) * sizeof(int));
+    if(new_m32_refs == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    m32_refs = new_m32_refs;
+    h.matrix3x2s--;
+
+    return(0);
+}
+
+int deref_matrix3x2(int m32index) {
+    m32_refs[m32index]--;
+    if(m32_refs[m32index] == 0) {
+        return(delete_matrix3x2(m32index));
     }
 
     return(0);
@@ -2428,41 +2617,47 @@ int add_wall(unsigned char texture,
     return(h.walls-1);
 }
 
-int deref_wall(int windex) {
+int delete_wall(int windex) {
     Wall (*new_w)[];
     int *new_wall_refs;
     int i;
 
-    wall_refs[windex]--;
-    if(wall_refs[windex] == 0) {
-        if(windex < h.walls - 1) {
-            /* if this isn't the last entry, shift everything back and repoint everything */
-            memmove(&(*w)[windex], &(*w)[windex+1], sizeof(Wall) * (h.walls - (windex + 1)));
-            memmove(&wall_refs[windex], &wall_refs[windex+1], sizeof(int) * (h.walls - (windex + 1)));
-            /* line */
-            for(i = 0; i < h.lines; i++) {
-                if((*l)[i].wall[CEILING] > windex) {
-                    (*l)[i].wall[CEILING]--;
-                }
-                if((*l)[i].wall[FLOOR] > windex) {
-                    (*l)[i].wall[FLOOR]--;
-                }
+    if(windex < h.walls - 1) {
+        /* if this isn't the last entry, shift everything back and repoint everything */
+        memmove(&(*w)[windex], &(*w)[windex+1], sizeof(Wall) * (h.walls - (windex + 1)));
+        memmove(&wall_refs[windex], &wall_refs[windex+1], sizeof(int) * (h.walls - (windex + 1)));
+        /* line */
+        for(i = 0; i < h.lines; i++) {
+            if((*l)[i].wall[CEILING] > windex) {
+                (*l)[i].wall[CEILING]--;
+            }
+            if((*l)[i].wall[FLOOR] > windex) {
+                (*l)[i].wall[FLOOR]--;
             }
         }
-        /* resize the arrays */
-        new_w = realloc(w, (h.walls - 1) * sizeof(Wall));
-        if(new_w == NULL) {
-            LOG("realloc() failed\n");
-            return(-1);
-        }
-        w = new_w;
-        new_wall_refs = realloc(wall_refs, (h.walls - 1) * sizeof(int));
-        if(new_wall_refs == NULL) {
-            LOG("realloc() failed\n");
-            return(-1);
-        }
-        wall_refs = new_wall_refs;
-        h.walls--;
+    }
+    /* resize the arrays */
+    new_w = realloc(w, (h.walls - 1) * sizeof(Wall));
+    if(new_w == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    w = new_w;
+    new_wall_refs = realloc(wall_refs, (h.walls - 1) * sizeof(int));
+    if(new_wall_refs == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    wall_refs = new_wall_refs;
+    h.walls--;
+
+    return(0);
+}
+
+int deref_wall(int windex) {
+    wall_refs[windex]--;
+    if(wall_refs[windex] == 0) {
+        return(delete_wall(windex));
     }
 
     return(0);
@@ -2548,41 +2743,47 @@ int add_flat(unsigned char texture,
     return(h.flats-1);
 }
 
-int deref_flat(int findex) {
+int delete_flat(int findex) {
     Flat (*new_f)[];
     int *new_flat_refs;
     int i;
 
-    flat_refs[findex]--;
-    if(flat_refs[findex] == 0) {
-        if(findex < h.flats - 1) {
-            /* if this isn't the last entry, shift everything back and repoint everything */
-            memmove(&(*f)[findex], &(*f)[findex+1], sizeof(Flat) * (h.flats - (findex + 1)));
-            memmove(&flat_refs[findex], &flat_refs[findex+1], sizeof(int) * (h.flats - (findex + 1)));
-            /* sector */
-            for(i = 0; i < h.sectors; i++) {
-                if((*s)[i].flat[CEILING] > findex) {
-                    (*s)[i].flat[CEILING]--;
-                }
-                if((*s)[i].flat[FLOOR] > findex) {
-                    (*s)[i].flat[FLOOR]--;
-                }
+    if(findex < h.flats - 1) {
+        /* if this isn't the last entry, shift everything back and repoint everything */
+        memmove(&(*f)[findex], &(*f)[findex+1], sizeof(Flat) * (h.flats - (findex + 1)));
+        memmove(&flat_refs[findex], &flat_refs[findex+1], sizeof(int) * (h.flats - (findex + 1)));
+        /* sector */
+        for(i = 0; i < h.sectors; i++) {
+            if((*s)[i].flat[CEILING] > findex) {
+                (*s)[i].flat[CEILING]--;
+            }
+            if((*s)[i].flat[FLOOR] > findex) {
+                (*s)[i].flat[FLOOR]--;
             }
         }
-        /* resize the arrays */
-        new_f = realloc(f, (h.flats - 1) * sizeof(Flat));
-        if(new_f == NULL) {
-            LOG("realloc() failed\n");
-            return(-1);
-        }
-        f = new_f;
-        new_flat_refs = realloc(flat_refs, (h.flats - 1) * sizeof(int));
-        if(new_flat_refs == NULL) {
-            LOG("realloc() failed\n");
-            return(-1);
-        }
-        flat_refs = new_flat_refs;
-        h.flats--;
+    }
+    /* resize the arrays */
+    new_f = realloc(f, (h.flats - 1) * sizeof(Flat));
+    if(new_f == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    f = new_f;
+    new_flat_refs = realloc(flat_refs, (h.flats - 1) * sizeof(int));
+    if(new_flat_refs == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    flat_refs = new_flat_refs;
+    h.flats--;
+
+    return(0);
+}
+
+int deref_flat(int findex) {
+    flat_refs[findex]--;
+    if(flat_refs[findex] == 0) {
+        return(delete_flat(findex));
     }
 
     return(0);
@@ -3528,7 +3729,7 @@ int add_waypoint(int sindex, float x, float y) {
     if(insert_point(firstpoint + count, x, y) < 0) {
         return(-1);
     }
-
+    point_refs[firstpoint + count]++;
     sector->action = encode_waypoint(firstpoint, count + 1);
 
     return(0);
@@ -3547,6 +3748,7 @@ int set_action_waypoint(int sindex, float x, float y) {
     if(insert_point(h.points, x, y) < 0) {
         return(-1);
     }
+    point_refs[newpoint]++;
     sector->action = encode_waypoint(newpoint, 1);
 
     return(1);
@@ -3636,6 +3838,11 @@ int add_view(float x, float y, float angle, float startheight, float fov) {
 int delete_view(int index) {
     View_data (*new_vs)[];
     View_data *view;
+
+    if(h.views == 1) {
+        LOG("There must be at least 1 view, create a view first then delete the old one.\n");
+        return(-1);
+    }
 
     if(index < 0 || index >= h.views) {
         LOG("Index %d is out of range.\n", index);

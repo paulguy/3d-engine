@@ -139,7 +139,8 @@ void engine_move(float x, float y);
 void engine_step_waypoint();
 
 #ifdef EDITOR
-void print_data(Header *h);
+void print_data();
+void show_unreferenced(int clean);
 
 int get_sector(unsigned int x, unsigned int y,
                unsigned int w, unsigned int h);

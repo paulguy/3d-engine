@@ -68,6 +68,8 @@ Point stored_flat_bias;
 Matrix2x2 stored_flat_transform;
 Flat stored_flat;
 
+int do_action(Sector *sector);
+
 char *find_non_space(char *str) {
     int i;
 
@@ -719,11 +721,11 @@ void print_action_menu(int list) {
 
     fprintf(stderr, "Selections: none, warp <map> <view>, ");
     if(GET_ACTION(sector->action) == ACTION_WAYPOINT) {
-        fprintf(stderr, "add <waypoint x> <waypoint y>, here, delete <waypoint index>, set, list");
+        fprintf(stderr, "add <waypoint x> <waypoint y>, delete <waypoint index>, set, list, ");
     } else {
-        fprintf(stderr, "waypoint <waypoint x>, <waypoint y>");
+        fprintf(stderr, "waypoint <waypoint x>, <waypoint y>, ");
     }
-    fprintf(stderr, ", quit\n");
+    fprintf(stderr, "here, quit\n");
 }
 
 void prompt_action_menu_cb(char *word) {
@@ -951,7 +953,6 @@ void views_menu() {
 }
 
 /* TODO: unction to go to arbitrary sector
- *       function to scan for objects with no references
  */
 
 int main(int argc, char **argv) {
@@ -1144,12 +1145,26 @@ int main(int argc, char **argv) {
                             break;
                         case SDLK_PERIOD:
                             engine_step_waypoint();
+
+                            /* this isn't super accurate because it will evaluate every step */
+                            Sector *sector = &(*s)[s_sector];
+                            if(GET_ACTION(sector->action) != ACTION_WARP) {
+                                do_action(sector);
+                            }
                             break;
                         case SDLK_Q:
                             running = 0;
                             break;
                         case SDLK_P:
-                            print_data(&h);
+                            if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_SHIFT) {
+                                    show_unreferenced(1);
+                                } else {
+                                    show_unreferenced(0);
+                                }
+                            } else {
+                                print_data();
+                            }
                             break;
                         case SDLK_I:
                             if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
