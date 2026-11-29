@@ -1976,10 +1976,13 @@ int delete_points(int pindex, int amount) {
     }
 
     if(pindex < h.points - amount) {
+        unsigned short firstpoint;
+        unsigned int count;
+
         /* if this isn't the last entry, shift everything back and repoint everything */
         memmove(&(*p)[pindex], &(*p)[pindex + amount], sizeof(Point) * (h.points - (pindex + amount)));
         memmove(&point_refs[pindex], &point_refs[pindex + amount], sizeof(int) * (h.points - (pindex + amount)));
-        /* wall, line, flat */
+        /* wall, line, flat, views, waypoints */
         for(i = 0; i < h.walls; i++) {
             if((*w)[i].bias > pindex) {
                 (*w)[i].bias -= amount;
@@ -1995,6 +1998,21 @@ int delete_points(int pindex, int amount) {
         for(i = 0; i < h.flats; i++) {
             if((*f)[i].bias > pindex) {
                 (*f)[i].bias -= amount;
+            }
+        }
+
+        for(i = 0; i < h.sectors; i++) {
+            if(GET_ACTION((*s)[i].action) == ACTION_WAYPOINT) {
+                decode_waypoint((*s)[i].action, &firstpoint, &count);
+                if(firstpoint >= pindex) {
+                    (*s)[i].action = encode_waypoint(firstpoint - amount, count);
+                }
+            }
+        }
+
+        for(i = 0; i < h.views; i++) {
+            if((*vs)[i].pos >= pindex) {
+                (*vs)[i].pos -= amount;
             }
         }
     }
@@ -2054,7 +2072,7 @@ int modify_point(int pindex,
     return(new_pindex);
 }
 
-int expand_points(int index, int amount) {
+int expand_points(int pindex, int amount) {
     /* this function is just used for managing waypoints, so it doesn't need to do everything */
 
     Point (*new_p)[];
@@ -2075,27 +2093,27 @@ int expand_points(int index, int amount) {
     }
     point_refs = new_p_refs;
 
-    if(index < h.points) {
+    if(pindex < h.points) {
         unsigned short firstpoint;
         unsigned int count;
 
         /* make the space */
-        memmove(&(*p)[index + amount], &(*p)[index], sizeof(Point) * (h.points - index));
+        memmove(&(*p)[pindex + amount], &(*p)[pindex], sizeof(Point) * (h.points - pindex));
         /* repoint lines, walls, flats, sector waypoint actions, views */
         for(i = 0; i < h.lines; i++) {
-            if((*l)[i].point >= index) {
+            if((*l)[i].point >= pindex) {
                 (*l)[i].point += amount;
             }
         }
 
         for(i = 0; i < h.walls; i++) {
-            if((*w)[i].bias >= index) {
+            if((*w)[i].bias >= pindex) {
                 (*w)[i].bias += amount;
             }
         }
 
         for(i = 0; i < h.flats; i++) {
-            if((*f)[i].bias >= index) {
+            if((*f)[i].bias >= pindex) {
                 (*f)[i].bias += amount;
             }
         }
@@ -2103,20 +2121,20 @@ int expand_points(int index, int amount) {
         for(i = 0; i < h.sectors; i++) {
             if(GET_ACTION((*s)[i].action) == ACTION_WAYPOINT) {
                 decode_waypoint((*s)[i].action, &firstpoint, &count);
-                if(firstpoint >= index) {
+                if(firstpoint >= pindex) {
                     (*s)[i].action = encode_waypoint(firstpoint + amount, count);
                 }
             }
         }
 
         for(i = 0; i < h.views; i++) {
-            if((*vs)[i].pos >= index) {
+            if((*vs)[i].pos >= pindex) {
                 (*vs)[i].pos += amount;
             }
         }
     }
 
-    for(i = index; i < index + amount; i++) {
+    for(i = pindex; i < pindex + amount; i++) {
         point_refs[i] = 1;
     }
 
@@ -2125,15 +2143,15 @@ int expand_points(int index, int amount) {
     return(0);
 }
 
-int insert_point(int index,
+int insert_point(int pindex,
                  float x, float y) {
     Point *point;
 
-    if(expand_points(index, 1) < 0) {
+    if(expand_points(pindex, 1) < 0) {
         return(-1);
     }
     /* get pointer here after line array may have moved */
-    point = &(*p)[index];
+    point = &(*p)[pindex];
 
     point->x = x;
     point->y = y;
@@ -3499,6 +3517,10 @@ int add_waypoint(int sindex, float x, float y) {
     Sector *sector = &(*s)[sindex];
     unsigned short firstpoint;
     unsigned int count;
+
+    if(GET_ACTION(sector->action) != ACTION_WAYPOINT) {
+        return(set_action_waypoint(sindex, x, y));
+    }
 
     decode_waypoint(sector->action,
                     &firstpoint,
