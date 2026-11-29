@@ -55,6 +55,8 @@
 #define FRAME_WAIT (20)
 #define MOUSE_SENSITIVITY (0.4)
 
+#define STDIN_FD (0)
+
 extern unsigned char mapnum;
 
 int wall_was_stored = 0;
@@ -244,7 +246,8 @@ typedef void (* prompt_cb_t)(char *str);
 prompt_cb_t prompt_cb = NULL;
 
 void start_prompt(prompt_cb_t callback) {
-    fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);
+    fflush(stdin);
+    fcntl(STDIN_FD, F_SETFL, fcntl(STDIN_FD, F_GETFL) | O_NONBLOCK);
     prompt_cb = callback;
 }
 
@@ -257,13 +260,13 @@ int check_prompt() {
         return(0);
     }
 
-    ret = read(0, str, sizeof(str));
+    ret = read(STDIN_FD, str, sizeof(str));
     if(ret > 0) {
         str[ret - 1] = '\0';
         /* let the callback set a next callback */
         orig_cb = prompt_cb;
         prompt_cb = NULL;
-        fcntl(0, F_SETFL, fcntl(0, F_GETFL) & ~O_NONBLOCK);
+        fcntl(STDIN_FD, F_SETFL, fcntl(STDIN_FD, F_GETFL) & ~O_NONBLOCK);
         orig_cb(str);
     }
 
