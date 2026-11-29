@@ -135,9 +135,8 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
 #endif
         );
 void engine_turn(float angle);
-void engine_move(float x, float y,
-                 int action);
-void engine_step_waypoint(int action);
+void engine_move(float x, float y);
+void engine_step_waypoint();
 
 #ifdef EDITOR
 void print_data(Header *h);

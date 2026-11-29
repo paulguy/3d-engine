@@ -1140,7 +1140,7 @@ int main(int argc, char **argv) {
                             }
                             break;
                         case SDLK_PERIOD:
-                            engine_step_waypoint(0);
+                            engine_step_waypoint();
                             break;
                         case SDLK_Q:
                             running = 0;
@@ -1577,8 +1577,7 @@ int main(int argc, char **argv) {
 
         if(total_move.x != 0.0 || total_move.y != 0.0) {
             engine_move(sin(v.angle) * total_move.y + sin(v.angle + M_PI / 2.0) * total_move.x,
-                        cos(v.angle) * total_move.y + cos(v.angle + M_PI / 2.0) * total_move.x,
-                        0);
+                        cos(v.angle) * total_move.y + cos(v.angle + M_PI / 2.0) * total_move.x);
         }
 
         if(elevate) {

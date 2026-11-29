@@ -1385,8 +1385,7 @@ void engine_turn(float angle) {
     }
 }
 
-void engine_move(float x, float y,
-                 int action) {
+void engine_move(float x, float y) {
     Point slope;
     Point dest;
     int vvertical;
@@ -1460,12 +1459,12 @@ void engine_move(float x, float y,
         sindex = line->sector;
         sector = &(*s)[sindex];
 
-        if(action) {
-            if(do_action(sector)) {
-                /* do_action indicated that it already updated the view state */
-                return;
-            }
+#ifndef EDITOR
+        if(do_action(sector)) {
+            /* do_action indicated that it already updated the view state */
+            return;
         }
+#endif
     }
 
     /* finally, update player position and sector */
@@ -1475,7 +1474,7 @@ void engine_move(float x, float y,
     v.height = sector->height[FLOOR] + v.startheight;
 }
 
-void engine_step_waypoint(int action) {
+void engine_step_waypoint() {
     Point *point;
     Point slope;
     float angle_to;
@@ -1510,8 +1509,7 @@ void engine_step_waypoint(int action) {
     }
 
     engine_move(sin(v.angle) * STEP_SPEED,
-                cos(v.angle) * STEP_SPEED,
-                action);
+                cos(v.angle) * STEP_SPEED);
 }
 
 #ifdef EDITOR
