@@ -304,6 +304,7 @@ void apply_view_data(View_data *view) {
 }
 
 int init_map();
+int do_action(Sector *sector);
 
 int engine_load(unsigned char number, unsigned char view) {
 #ifndef EDITOR
@@ -561,6 +562,13 @@ int engine_load(unsigned char number, unsigned char view) {
 
 #ifdef EDITOR
     print_data(&h);
+#else
+    /* get new sector and perform its action while preventing recursive warps */
+    sector = &(*s)[v.start];
+    if(GET_ACTION(sector->action) != ACTION_WARP) {
+        /* ignore return value because a new map was loaded */
+        do_action(sector);
+    }
 #endif
 
 #ifdef BROKEN_MATH
@@ -902,7 +910,9 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                     /* apply panning */
                     bias.x += bg_pan * ceiling_dim;
                 }
-                for(y = top; y < h_2 && y < bottom; y++) {
+                for(y = top;
+                    y < h_2 && y < bottom;
+                    y++) {
                     z = ceilingdiff / (h_2 - y) * h_2 / max_offset;
 
                     if(z > total_distance) {
@@ -1077,7 +1087,7 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
             if(line->sector == NO_SECTOR) {
                 /* solid wall, no sector on the other side */
                 for(y = top;
-                    y <= bottom && y < height;
+                    y <= bottom;
                     y++) {
                     if(top_line_dim == 0) {
                         color = 0x00;
@@ -1153,7 +1163,7 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                 /* draw top wall */
                 /* wx and wy should already be set */
                 for(y = top;
-                    y <= next_y && y < height;
+                    y <= next_y && y < bottom;
                     y++) {
                     if(top_line_dim == 0) {
                         color = 0x00;
@@ -1240,7 +1250,7 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                 }
 
                 for(y = bottom;
-                    y >= next_y && y >= 0;
+                    y >= next_y && y >= top;
                     y--) {
                     if(bottom_line_dim == 0) {
                         color = 0x00;
@@ -1350,13 +1360,6 @@ int do_action(Sector *sector) {
                 close_map_p();
             } else {
                 engine_load(map, view);
-
-                /* get new sector and perform its action while preventing recursive warps */
-                sector = &(*s)[v.start];
-                if(GET_ACTION(sector->action) != ACTION_WARP) {
-                    /* ignore return value because a new map was loaded */
-                    do_action(sector);
-                }
             }
             return(1);
         case ACTION_WAYPOINT:
