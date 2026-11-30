@@ -952,7 +952,8 @@ void views_menu() {
     start_prompt(prompt_view_menu_cb);
 }
 
-/* TODO: unction to go to arbitrary sector
+/* TODO: optimization scanner/cleaner
+ *       function to go to arbitrary sector
  */
 
 int main(int argc, char **argv) {
@@ -1151,9 +1152,7 @@ int main(int argc, char **argv) {
                             break;
                         case SDLK_P:
                             if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
-                                if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_SHIFT) {
-                                    show_unreferenced(1);
-                                } else {
+                                if(!(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_SHIFT)) {
                                     show_unreferenced(0);
                                 }
                             } else {
@@ -1517,6 +1516,13 @@ int main(int argc, char **argv) {
                                     }
                                 } else {
                                     views_menu();
+                                }
+                                break;
+                            case SDLK_P:
+                                if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                    if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_SHIFT) {
+                                        show_unreferenced(1);
+                                    }
                                 }
                                 break;
                             case SDLK_TAB:

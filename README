@@ -16,6 +16,8 @@ CTRL+C - Line mode:
            Copy wall parameters.
          Sector mode:
            Copy flat parameters.
+P - Print all objects and some information about each one.
+CTRL+P - Scan for unreference objects. (See CTRL+SHIFT+P)
 
 If an action would affect just a floor or ceiling or upper or lower wall, which
 one is determined by whether the cursor is on the top or bottom half of the
@@ -67,6 +69,10 @@ CTRL+V - Line mode:
          Sector mode:
            Paste flat parameters.
 V - Manage views.
+CTRL+SHIFT+P - Clear unreferenced objects.  Probably save beforehand because
+               this might be buggy and it's destructive.  This shouldn't be
+               needed unless there's some editor bug leaving unreferenced
+               objects around.
 TAB - Change target mode for actions between point, line and sector modes.
       Also affects which is highlighted for selection and cursor hover.
       Selection is based on which sector the cursor is over or which sector
