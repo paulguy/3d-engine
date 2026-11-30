@@ -1145,12 +1145,6 @@ int main(int argc, char **argv) {
                             break;
                         case SDLK_PERIOD:
                             engine_step_waypoint();
-
-                            /* this isn't super accurate because it will evaluate every step */
-                            Sector *sector = &(*s)[s_sector];
-                            if(GET_ACTION(sector->action) != ACTION_WARP) {
-                                do_action(sector);
-                            }
                             break;
                         case SDLK_Q:
                             running = 0;

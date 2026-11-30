@@ -1636,10 +1636,16 @@ void engine_move(float x, float y) {
         sindex = line->sector;
         sector = &(*s)[sindex];
 
-#ifndef EDITOR
-        if(do_action(sector)) {
-            /* do_action indicated that it already updated the view state */
-            return;
+        /* if in editor mode, only do non-warp actions */
+#ifdef EDITOR
+        Sector *sector = &(*s)[v.start];
+        if(GET_ACTION(sector->action) != ACTION_WARP) {
+#endif
+            if(do_action(sector)) {
+                /* do_action indicated that it already updated the view state */
+                return;
+            }
+#ifdef EDITOR
         }
 #endif
     }
