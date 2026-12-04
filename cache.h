@@ -18,4 +18,5 @@ void age_slots();
 
 #ifdef EDITOR
 void cache_flush();
+void cache_print();
 #endif

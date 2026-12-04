@@ -954,7 +954,6 @@ void views_menu() {
 }
 
 /* TODO: optimization scanner/cleaner
- *       print texture cache state
  *       function to go to arbitrary sector
  */
 
@@ -1190,8 +1189,12 @@ int main(int argc, char **argv) {
                             break;
                         case SDLK_T:
                             if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
-                                cache_flush();
-                                fprintf(stderr, "Flushed texture cache.\n");
+                                if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_SHIFT) {
+                                    cache_print();
+                                } else {
+                                    cache_flush();
+                                    fprintf(stderr, "Flushed texture cache.\n");
+                                }
                             }
                             break;
                         case SDLK_C:
@@ -1379,15 +1382,17 @@ int main(int argc, char **argv) {
                                 break;
                             case SDLK_T:
                                 /* texture */
-                                action_which = cursor.y < surface->h / 2 ? CEILING : FLOOR;
-                                if(target == SEL_LINE) {
-                                    fprintf(stderr, "Set %s line texture: Texture is %hhu.\nTexture: ",
-                                            FLAT_NAMES[action_which], (*w)[(*l)[s_line].wall[action_which]].texture);
-                                    start_prompt(prompt_line_texture_cb);
-                                } else if(target == SEL_SECTOR) {
-                                    fprintf(stderr, "Set sector %s texture: Texture is %hhu.\nTexture: ",
-                                            FLAT_NAMES[action_which], (*f)[(*s)[s_sector].flat[action_which]].texture);
-                                    start_prompt(prompt_sector_texture_cb);
+                                if(!(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL)) {
+                                    action_which = cursor.y < surface->h / 2 ? CEILING : FLOOR;
+                                    if(target == SEL_LINE) {
+                                        fprintf(stderr, "Set %s line texture: Texture is %hhu.\nTexture: ",
+                                                FLAT_NAMES[action_which], (*w)[(*l)[s_line].wall[action_which]].texture);
+                                        start_prompt(prompt_line_texture_cb);
+                                    } else if(target == SEL_SECTOR) {
+                                        fprintf(stderr, "Set sector %s texture: Texture is %hhu.\nTexture: ",
+                                                FLAT_NAMES[action_which], (*f)[(*s)[s_sector].flat[action_which]].texture);
+                                        start_prompt(prompt_sector_texture_cb);
+                                    }
                                 }
                                 break;
                             case SDLK_H:

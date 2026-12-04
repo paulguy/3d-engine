@@ -161,8 +161,8 @@ void age_slots() {
             }
         } else if(texslot[i].dim == SMALL_TEX_DIM) {
             for(j = 0; j < 4; j++) {
-                if(texslot[i].s_age[i] < 255) {
-                    texslot[i].s_age[i]++;
+                if(texslot[i].s_age[j] < 255) {
+                    texslot[i].s_age[j]++;
                 }
             }
         }
@@ -255,6 +255,31 @@ void cache_flush() {
     for(i = 0; i < TEXSLOTS; i++) {
         texslot[i].dim = 0;
         texslot[i].f_number = 0;
+    }
+}
+
+void cache_print() {
+    int i, j;
+
+    for(i = 0; i < TEXSLOTS; i++) {
+        LOG("%d: ", i);
+        if(texslot[i].dim == 0) {
+            LOG("Empty\n");
+        } else if(texslot[i].dim == LARGE_TEX_DIM) {
+            LOG("Large: #%hhu A:%hhu\n", texslot[i].l_number, texslot[i].l_age);
+        } else if(texslot[i].dim == SMALL_TEX_DIM) {
+            LOG("Small:");
+            for(j = 0; j < 4; j++) {
+                if(texslot[i].s_number[j] == 0) {
+                    LOG(" Empty");
+                } else {
+                    LOG(" #%hhu A:%hhu", texslot[i].s_number[j], texslot[i].s_age[j]);
+                }
+            }
+            LOG("\n");
+        } else {
+            LOG("Unknown dim %hhu.  This is a bug!\n", texslot[i].dim);
+        }
     }
 }
 #endif
