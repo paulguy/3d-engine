@@ -54,6 +54,8 @@
 /* imprecise, but this is fine */
 #define FRAME_WAIT (20)
 #define MOUSE_SENSITIVITY (0.4)
+#define TEXNAMES_FILE "texnames.txt"
+#define TEX_SOLID_NAME "solid"
 
 #define STDIN_FD (0)
 
@@ -67,6 +69,9 @@ int flat_was_stored = 0;
 Point stored_flat_bias;
 Matrix2x2 stored_flat_transform;
 Flat stored_flat;
+int numtexnames;
+char *texbuf;
+char **texnames;
 
 int do_action(Sector *sector);
 
@@ -412,12 +417,39 @@ void move_point_cb(float x, float y) {
 
 int action_which;
 
+int find_texture_by_name(char *name) {
+    int i;
+
+    if(strcmp(name, TEX_SOLID_NAME) == 0) {
+        return(0);
+    }
+
+    for(i = 0; i < numtexnames; i++) {
+        if(strcmp(name, texnames[i]) == 0) {
+            return(i + 1);
+        }
+    }
+
+    return(-1);
+}
+
 void prompt_line_texture_cb(char *word) {
     char *wordend = word;
     int texture;
 
     EAT_SPACES(error)
-    GET_LONG(texture, error)
+    /* try to find texture by name, otherwise, try to parse it as a number */
+    texture = find_texture_by_name(word);
+    if(texture < 0) {
+        GET_LONG(texture, error)
+    }
+
+    /* if it doesn't exist and the texture cache tries to load it it'll crash */
+    /* it's kinda inefficient because it'll actually load the texture then destroy it */
+    if(get_graphic_dim(texture) < 0) {
+        fprintf(stderr, "Couldn't load texture %d.\n", texture);
+        return;
+    }
 
     if(set_line_texture(s_line, action_which,
                         texture) < 0) {
@@ -431,7 +463,16 @@ void prompt_sector_texture_cb(char *word) {
     int texture;
 
     EAT_SPACES(error)
-    GET_LONG(texture, error)
+    /* try to find texture by name, otherwise, try to parse it as a number */
+    texture = find_texture_by_name(word);
+    if(texture < 0) {
+        GET_LONG(texture, error)
+    }
+
+    if(get_graphic_dim(texture) < 0) {
+        fprintf(stderr, "Couldn't load texture %d.\n", texture);
+        return;
+    }
 
     if(set_sector_texture(s_sector, action_which,
                           texture) < 0) {
@@ -953,6 +994,95 @@ void views_menu() {
     start_prompt(prompt_view_menu_cb);
 }
 
+int readnames(const char *filename, char **buf, char ***names) {
+    FILE *in;
+    int num = 0;
+    off_t filesize;
+    int lastchar;
+    char *ptr, *end, *fileend;
+    char **newnames;
+
+    *names = NULL;
+
+    in = fopen(filename, "rb");
+    if(in == NULL) {
+        fprintf(stderr, "Failed to open %s for reading.\n", filename);
+        return(0);
+    }
+
+    if(fseeko(in, -1, SEEK_END) != 0) {
+        fprintf(stderr, "Failed to seek to end of %s.\n", filename);
+        fclose(in);
+        return(0);
+    }
+    lastchar = fgetc(in);
+
+    filesize = ftello(in);
+
+    if(fseeko(in, 0, SEEK_SET) != 0) {
+        fprintf(stderr, "Failed to seek to start of %s.\n", filename);
+        fclose(in);
+        return(0);
+    }
+
+    *buf = malloc(filesize + (lastchar == '\r' || lastchar == '\n' ? 0 : 1));
+    if(*buf == NULL) {
+        fprintf(stderr, "Couldn't allocate memory for names.\n");
+        fclose(in);
+        return(0);
+    }
+
+    if(fread(*buf, 1, filesize, in) < filesize) {
+        fprintf(stderr, "Failed to read " TEXNAMES_FILE ".\n");
+        free(*buf);
+        fclose(in);
+        return(0);
+    }
+
+    fclose(in);
+    if(lastchar != '\r' && lastchar != '\n') {
+        lastchar = '\n';
+    }
+
+    fileend = &((*buf)[filesize]);
+
+    ptr = *buf;
+    while(ptr < fileend) {
+        end = memchr(ptr, '\r', fileend - ptr);
+        if(end == NULL) {
+            end = memchr(ptr, '\n', fileend - ptr);
+        }
+
+        newnames = realloc(*names, (num + 1) * sizeof(char *));
+        if(newnames == NULL) {
+            fprintf(stderr, "realloc() failed\n");
+            free(*buf);
+            free(*names);
+            return(0);
+        }
+        *names = newnames;
+        (*names)[num] = ptr;
+        num++;
+
+        ptr = end;
+        if(end[0] == '\r') {
+            end[0] = '\0';
+            ptr++;
+            if(end + 1 < fileend && end[1] == '\n') {
+                ptr++;
+            }
+        } else if(end[0] == '\n') {
+            end[0] = '\0';
+            ptr++;
+            if(end + 1 < fileend && end[1] == '\r') {
+                ptr++;
+            }
+        }
+    }
+
+    return(num);
+}
+
 /* TODO: optimization scanner/cleaner
  *       function to go to arbitrary sector
  */
@@ -989,6 +1119,9 @@ int main(int argc, char **argv) {
             viewnum = strtol(argv[2], NULL, 10);
         }
     }
+
+    numtexnames = readnames(TEXNAMES_FILE, &texbuf, &texnames);
+    fprintf(stderr, "Got %d texture names.\n", numtexnames);
 
     SelectionTarget target = SEL_POINT;
     reset_highlights();
