@@ -149,6 +149,9 @@ int get_line(unsigned int x, unsigned int y,
 int get_point(unsigned int x, unsigned int y,
               unsigned int w, unsigned int h);
 
+int get_prev_lindex(Sector *sector, int lindex);
+int get_next_lindex(Sector *sector, int lindex);
+
 void decode_waypoint(unsigned int action,
                      unsigned short *firstpoint,
                      unsigned int *count);

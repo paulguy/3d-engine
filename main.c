@@ -505,6 +505,7 @@ void prompt_sector_height_cb(char *word) {
     GET_FLOAT(height, error)
 
     (*s)[s_sector].height[action_which] = height;
+    v.height = (*s)[s_sector].height[action_which] + v.startheight;
 error:
 }
 
@@ -953,6 +954,7 @@ void views_menu() {
 }
 
 /* TODO: optimization scanner/cleaner
+ *       print texture cache state
  *       function to go to arbitrary sector
  */
 
@@ -1145,7 +1147,9 @@ int main(int argc, char **argv) {
                             }
                             break;
                         case SDLK_PERIOD:
-                            engine_step_waypoint();
+                            if(!(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL)) {
+                                engine_step_waypoint();
+                            }
                             break;
                         case SDLK_Q:
                             running = 0;
@@ -1523,6 +1527,18 @@ int main(int argc, char **argv) {
                                     if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_SHIFT) {
                                         show_unreferenced(1);
                                     }
+                                }
+                                break;
+                            case SDLK_COMMA:
+                                if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                    s_line = get_prev_lindex(&(*s)[s_sector], s_line);
+                                    s_point = (*l)[s_line].point;
+                                }
+                                break;
+                            case SDLK_PERIOD:
+                                if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                    s_line = get_next_lindex(&(*s)[s_sector], s_line);
+                                    s_point = (*l)[s_line].point;
                                 }
                                 break;
                             case SDLK_TAB:
