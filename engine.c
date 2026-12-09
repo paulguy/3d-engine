@@ -1669,7 +1669,7 @@ void engine_step_waypoint() {
         slope.x = point->x - v.pos.x;
         slope.y = point->y - v.pos.y;
 
-        angle_to = atan2(slope.x, slope.y);
+        angle_to = atan2f(slope.x, slope.y);
 
         if(v.angle - angle_to > M_PI) {
             /* nearest clockwise over wrap around */
