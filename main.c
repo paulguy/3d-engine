@@ -545,8 +545,9 @@ void prompt_sector_height_cb(char *word) {
     EAT_SPACES(error)
     GET_FLOAT(height, error)
 
-    (*s)[s_sector].height[action_which] = height;
-    v.height = (*s)[s_sector].height[action_which] + v.startheight;
+    if(set_sector_height(s_sector, action_which, height) < 0) {
+        fprintf(stderr, "Set sector height failed.\n");
+    }
 error:
 }
 

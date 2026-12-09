@@ -227,6 +227,7 @@ int set_sector_bias(int sindex, int which,
 int set_sector_transform(int sindex, int which,
                          float xx, float xy,
                          float yx, float yy);
+int set_sector_height(int sindex, int which, float height);
 void save_file();
 #endif
  

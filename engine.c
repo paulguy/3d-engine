@@ -3698,6 +3698,32 @@ int set_sector_transform(int sindex, int which,
     return(0);
 }
 
+int set_sector_height(int sindex, int which, float height) {
+    Sector *sector = &(*s)[sindex];
+
+    if(which == FLOOR && height > sector->height[CEILING]) {
+        LOG("Floor height can't be above ceiling height.\n");
+        return(-1);
+    } else if(which == CEILING && height < sector->height[FLOOR]) {
+        LOG("Ceiling height can't be below floor height.\n");
+        return(-1);
+    }
+
+    sector->height[which] = height;
+
+    if(sindex == v.start) {
+        if(which == FLOOR) {
+            v.height = sector->height[which] + v.startheight;
+        }
+
+        if(v.height > sector->height[CEILING]) {
+            v.height = sector->height[CEILING];
+        }
+    }
+
+    return(0);
+}
+
 int set_action_none(int sindex) {
     Sector *sector = &(*s)[sindex];
     if(clear_waypoints(sector) < 0) {
