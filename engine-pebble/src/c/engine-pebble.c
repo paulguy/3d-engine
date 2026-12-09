@@ -40,14 +40,11 @@
 #include "engine.h"
 #include "cache.h"
 
+#include "pebble_process_info.h"
+
+extern const PebbleProcessInfo __pbl_app_info __attribute__((__section__(".pbl_header")));
+
 #define GFX_READ_BUF (32)
-
-static Window *s_window;
-static GFont s_font;
-static Layer *s_text_layer;
-static Layer *s_engine_layer;
-
-static ResHandle map;
 
 const unsigned char TEX_IDS[] = {
     RESOURCE_ID_TEX_0,
@@ -57,7 +54,11 @@ const unsigned char TEX_IDS[] = {
     RESOURCE_ID_TEX_4,
     RESOURCE_ID_TEX_5,
     RESOURCE_ID_TEX_6,
-    RESOURCE_ID_TEX_7
+    RESOURCE_ID_TEX_7,
+    RESOURCE_ID_TEX_8,
+    RESOURCE_ID_TEX_9,
+    RESOURCE_ID_TEX_10,
+    RESOURCE_ID_TEX_11
 };
 #define MAX_TEX_ID (sizeof(TEX_IDS) - 1)
 
@@ -69,6 +70,15 @@ const unsigned char MAP_IDS[] = {
 #define STORAGE_ID_MAPNUM (0)
 #define STORAGE_ID_VIEW (1)
 #define STORAGE_ID_WAYPOINT (2)
+
+static Window *s_window;
+static GFont s_font;
+static Layer *s_text_layer;
+static Layer *s_engine_layer;
+
+static ResHandle map;
+
+static time_t last_jostle;
 
 int open_map(unsigned char number) {
     if(number > MAX_MAP_ID) {
@@ -271,8 +281,8 @@ static void engine_layer_update(struct Layer *layer, GContext *ctx) {
 }
 
 static void text_layer_update(struct Layer *layer, GContext *ctx) {
-    GRect bounds = layer_get_bounds(layer);
     char timebuffer[16];
+    GRect bounds = layer_get_bounds(layer);
 
     graphics_context_set_fill_color(ctx, GColorWhite);
     graphics_context_set_text_color(ctx, GColorBlack);
@@ -281,13 +291,13 @@ static void text_layer_update(struct Layer *layer, GContext *ctx) {
     /* jank bounding box to make it center correctly */
     graphics_draw_text(ctx, timebuffer, s_font, GRect(3, -4, bounds.size.w - 3, bounds.size.h), GTextOverflowModeWordWrap, GTextAlignmentLeft, NULL);
 
-    /* signal engine view to update after updating the time display to ensure the time displayed is most current */
-    layer_mark_dirty(s_engine_layer);
 }
 
-#ifndef WATCHFACE
 void select_click_handler(ClickRecognizerRef recognizer, void *context) {
-    engine_move(sin(v.angle) * 10.0, cos(v.angle) * 10.0, 1);
+    /*
+    engine_step_waypoint();
+    */
+    engine_move(sin(v.angle) * 10.0, cos(v.angle) * 10.0);
     layer_mark_dirty(s_engine_layer);
 }
 
@@ -306,18 +316,18 @@ void config_provider(Window *window) {
     window_single_repeating_click_subscribe(BUTTON_ID_DOWN, 30, down_click_handler);
     window_single_repeating_click_subscribe(BUTTON_ID_SELECT, 30, select_click_handler);
 }
-#endif
 
 static void prv_window_load(Window *window) {
     window_set_background_color(window, GColorBlack);
     Layer *window_layer = window_get_root_layer(window);
     GRect bounds = layer_get_bounds(window_layer);
 
-#ifndef WATCHFACE
-    window_set_click_config_provider(window, (ClickConfigProvider) config_provider);
-#endif
+    if(!(__pbl_app_info.flags & PROCESS_INFO_WATCH_FACE)) {
+        window_set_click_config_provider(window, (ClickConfigProvider) config_provider);
+    }
 
     s_text_layer = layer_create(GRect(0, bounds.size.h - 26, bounds.size.w, 26));
+    layer_set_clips(s_text_layer, true);
     layer_set_update_proc(s_text_layer, text_layer_update);
 
     layer_add_child(window_layer, s_text_layer);
@@ -334,11 +344,40 @@ static void prv_window_unload(Window *window) {
 }
 
 void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
-#ifdef WATCHFACE
-    engine_step_waypoint();
-#endif
-    /* signal to redraw the layers, engine view will be marked dirty after time is updated */
-    layer_mark_dirty(s_text_layer);
+    if(__pbl_app_info.flags & PROCESS_INFO_WATCH_FACE) {
+        engine_step_waypoint();
+    }
+
+    /* update if it was jostled in the last minute */
+    /* updating selectively one part of the screen seems to be impossible.. */
+    if(time(NULL) - last_jostle < 60) {
+        layer_mark_dirty(s_text_layer);
+    }
+}
+
+/* https://forum.repebble.com/t/first-watchface-to-animate-only-when-looking-at-it/1974/6
+ */
+static void accel_handler(AccelData *data, uint32_t num_samples) {
+    bool jostled;
+    time_t tnow;
+
+    if (num_samples == 0 || data[0].did_vibrate) { return; }
+
+    int32_t x = data[0].x;
+    int32_t y = data[0].y;
+    int32_t z = data[0].z;
+
+    // Condition pour être considérée en position de lecture
+    jostled = (z < -500 && x > -500 && x < 500 && y > -670 && y < -220);
+    //APP_LOG(APP_LOG_LEVEL_INFO, "x=%d y=%d z=%d %d", (int)data[0].x, (int)data[0].y, (int)data[0].z, jostled);
+    if(jostled) {
+        tnow = time(NULL);
+        /* if it's been a minute since the last jostle, redraw */
+        if(tnow - last_jostle >= 60) {
+            layer_mark_dirty(s_engine_layer);
+        }
+        last_jostle = tnow;
+    }
 }
 
 static void prv_init(void) {
@@ -364,6 +403,7 @@ static void prv_init(void) {
         APP_LOG(APP_LOG_LEVEL_DEBUG, "Failed to allocate texture memory, probably going to crash.\n", s_window);
     }
 
+#if 0
     if(persist_exists(STORAGE_ID_MAPNUM)) {
         int32_t num;
 
@@ -377,11 +417,18 @@ static void prv_init(void) {
             }
         }
     } else {
+#endif
         /* initial map and view */
         engine_load(0, 0);
+#if 0
     }
+#endif
+
+    /* act like it was just jostled */
+    last_jostle = time(NULL);
 
     tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
+    accel_data_service_subscribe(1, accel_handler);
 }
 
 static void prv_deinit(void) {

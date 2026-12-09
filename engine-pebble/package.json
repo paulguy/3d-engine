@@ -74,6 +74,11 @@
                     "type": "raw"
                 },
                 {
+                    "name": "TEX_11",
+                    "file": "tex11.bin",
+                    "type": "raw"
+                },
+                {
                     "name": "MAP_0",
                     "file": "map0.bin",
                     "type": "raw"
