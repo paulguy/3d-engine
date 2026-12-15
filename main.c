@@ -56,19 +56,16 @@
 #define MOUSE_SENSITIVITY (0.4)
 #define TEXNAMES_FILE "texnames.txt"
 #define TEX_SOLID_NAME "solid"
+#define TEX_LIST_NAME "list"
 
 #define STDIN_FD (0)
 
 extern unsigned char mapnum;
 
-int wall_was_stored = 0;
-Point stored_wall_bias;
-Matrix3x2 stored_wall_transform;
-Wall stored_wall;
-int flat_was_stored = 0;
-Point stored_flat_bias;
-Matrix2x2 stored_flat_transform;
-Flat stored_flat;
+StoredWall stored_wall;
+int wall_is_stored = 0;
+StoredFlat stored_flat;
+int flat_is_stored = 0;
 int numtexnames;
 char *texbuf;
 char **texnames;
@@ -406,13 +403,9 @@ void split_sector_cb(int sindex, int lindex, int pindex) {
 }
 
 void set_point_cb(float x, float y) {
-    if(set_point(s_sector, s_point, x, y) < 0) {
+    if(set_sector_point(s_sector, s_point, x, y) < 0) {
         fprintf(stderr, "Set point failed.\n");
     }
-}
-
-void move_point_cb(float x, float y) {
-    move_point(s_point, x, y);
 }
 
 int action_which;
@@ -422,6 +415,13 @@ int find_texture_by_name(char *name) {
 
     if(strcmp(name, TEX_SOLID_NAME) == 0) {
         return(0);
+    } else if(strcmp(name, TEX_LIST_NAME) == 0) {
+        fprintf(stderr, "0: " TEX_SOLID_NAME "\n");
+        for(i = 0; i < numtexnames; i++) {
+            fprintf(stderr, "%d: %s\n", i + 1, texnames[i]);
+        }
+        /* this'll return error then the conversion from string to long will fail making nothing else happen */
+        return(-1);
     }
 
     for(i = 0; i < numtexnames; i++) {
@@ -446,9 +446,12 @@ void prompt_line_texture_cb(char *word) {
 
     /* if it doesn't exist and the texture cache tries to load it it'll crash */
     /* it's kinda inefficient because it'll actually load the texture then destroy it */
-    if(get_graphic_dim(texture) < 0) {
-        fprintf(stderr, "Couldn't load texture %d.\n", texture);
-        return;
+    /* texture files are indexed from 0 */
+    if(texture > 0) {
+        if(get_graphic_dim(texture - 1) < 0) {
+            fprintf(stderr, "Couldn't load texture %d.\n", texture);
+            return;
+        }
     }
 
     if(set_line_texture(s_line, action_which,
@@ -469,9 +472,11 @@ void prompt_sector_texture_cb(char *word) {
         GET_LONG(texture, error)
     }
 
-    if(get_graphic_dim(texture) < 0) {
-        fprintf(stderr, "Couldn't load texture %d.\n", texture);
-        return;
+    if(texture > 0) {
+        if(get_graphic_dim(texture - 1) < 0) {
+            fprintf(stderr, "Couldn't load texture %d.\n", texture);
+            return;
+        }
     }
 
     if(set_sector_texture(s_sector, action_which,
@@ -1336,16 +1341,12 @@ int main(int argc, char **argv) {
                                 /* copy */
                                 action_which = cursor.y < surface->h / 2 ? CEILING : FLOOR;
                                 if(target == SEL_LINE) {
-                                    memcpy(&stored_wall_bias, &(*p)[(*w)[(*l)[s_line].wall[action_which]].bias], sizeof(Point));
-                                    memcpy(&stored_wall_transform, &(*m32)[(*w)[(*l)[s_line].wall[action_which]].transform], sizeof(Matrix3x2));
-                                    memcpy(&stored_wall, &(*w)[(*l)[s_line].wall[action_which]], sizeof(Wall));
-                                    wall_was_stored = 1;
+                                    store_wall(&stored_wall, s_line, action_which);
+                                    wall_is_stored = 1;
                                     fprintf(stderr, "%s wall copied.\n", FLAT_NAMES[action_which]);
                                 } else if(target == SEL_SECTOR) {
-                                    memcpy(&stored_flat_bias, &(*p)[(*f)[(*s)[s_sector].flat[action_which]].bias], sizeof(Point));
-                                    memcpy(&stored_flat_transform, &(*m22)[(*f)[(*s)[s_sector].flat[action_which]].transform], sizeof(Matrix2x2));
-                                    memcpy(&stored_flat, &(*f)[(*s)[s_sector].flat[action_which]], sizeof(Flat));
-                                    flat_was_stored = 1;
+                                    store_flat(&stored_flat, s_sector, action_which);
+                                    flat_is_stored = 1;
                                     fprintf(stderr, "%s flat copied.\n", FLAT_NAMES[action_which]);
                                 }
                             }
@@ -1493,15 +1494,9 @@ int main(int argc, char **argv) {
                             case SDLK_M:
                                 /* moving */
                                 if(target == SEL_POINT) {
-                                    if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
-                                        fprintf(stderr, "Set Point: Point is at %f, %f.\n", (*p)[s_point].x, (*p)[s_point].y);
-                                        print_view();
-                                        prompt_point(set_point_cb);
-                                    } else {
-                                        fprintf(stderr, "Move Point: Point is at %f, %f.\n", (*p)[s_point].x, (*p)[s_point].y);
-                                        print_view();
-                                        prompt_point(move_point_cb);
-                                    }
+                                    fprintf(stderr, "Set Point: Point is at %f, %f.\n", (*p)[s_point].x, (*p)[s_point].y);
+                                    print_view();
+                                    prompt_point(set_point_cb);
                                 }
                                 break;
                             case SDLK_S:
@@ -1518,6 +1513,8 @@ int main(int argc, char **argv) {
                                 /* texture */
                                 if(!(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL)) {
                                     action_which = cursor.y < surface->h / 2 ? CEILING : FLOOR;
+                                    fprintf(stderr, "Textures can be given numerically or by name. \""
+                                                    TEX_LIST_NAME "\" to get a list of textures.\n");
                                     if(target == SEL_LINE) {
                                         fprintf(stderr, "Set %s line texture: Texture is %hhu.\nTexture: ",
                                                 FLAT_NAMES[action_which], (*w)[(*l)[s_line].wall[action_which]].texture);
@@ -1617,44 +1614,13 @@ int main(int argc, char **argv) {
                                 break;
                             case SDLK_V:
                                 if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
-                                    int bindex;
-                                    int mindex;
-                                    int fwindex;
                                     /* paste */
                                     action_which = cursor.y < surface->h / 2 ? CEILING : FLOOR;
-                                    if(target == SEL_LINE && wall_was_stored) {
-                                        bindex = add_point(stored_wall_bias.x, stored_wall_bias.y);
-                                        if(bindex < 0) {
-                                            break;
-                                        }
-                                        mindex = add_matrix3x2(stored_wall_transform.xx, stored_wall_transform.xy, stored_wall_transform.xz,
-                                                               stored_wall_transform.yx, stored_wall_transform.yy, stored_wall_transform.yz);
-                                        if(mindex < 0) {
-                                            break;
-                                        }
-                                        fwindex = add_wall(stored_wall.texture, stored_wall.shade, bindex, mindex);
-                                        if(fwindex < 0) {
-                                            break;
-                                        }
-                                        deref_wall((*l)[s_line].wall[action_which]);
-                                        (*l)[s_line].wall[action_which] = fwindex;
+                                    if(target == SEL_LINE && wall_is_stored) {
+                                        apply_stored_wall(&stored_wall, s_line, action_which);
                                         fprintf(stderr, "%s wall pasted.\n", FLAT_NAMES[action_which]);
-                                    } else if(target == SEL_SECTOR && flat_was_stored) {
-                                        bindex = add_point(stored_flat_bias.x, stored_flat_bias.y);
-                                        if(bindex < 0) {
-                                            break;
-                                        }
-                                        mindex = add_matrix2x2(stored_flat_transform.xx, stored_flat_transform.xy,
-                                                               stored_flat_transform.yx, stored_flat_transform.yy);
-                                        if(mindex < 0) {
-                                            break;
-                                        }
-                                        fwindex = add_flat(stored_flat.texture, stored_flat.shade, bindex, mindex);
-                                        if(fwindex < 0) {
-                                            break;
-                                        }
-                                        deref_flat((*s)[s_sector].flat[action_which]);
-                                        (*s)[s_sector].flat[action_which] = fwindex;
+                                    } else if(target == SEL_SECTOR && flat_is_stored) {
+                                        apply_stored_flat(&stored_flat, s_sector, action_which);
                                         fprintf(stderr, "%s flat pasted.\n", FLAT_NAMES[action_which]);
                                     }
                                 } else {

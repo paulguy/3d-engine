@@ -191,9 +191,9 @@ int *m22_refs = NULL;
 int *m32_refs = NULL;
 int *wall_refs = NULL;
 int *flat_refs = NULL;
+#endif
 
 Header h;
-#endif
 
 map_exists_t map_exists_p;
 open_map_t open_map_p;
@@ -236,20 +236,20 @@ void print_data() {
     LOG("%hu %hu %hu %hu %hu %hu %hu %hu %hu\n", h.points, h.matrix2x2s, h.matrix3x2s, h.walls, h.lines, h.flats, h.sectors, h.links, h.views);
 
     for(i = 0; i < h.points; i++) {
-        LOG("%d Point %f %f\n", i, (*p)[i].x, (*p)[i].y);
+        LOG("%d Point %f %f R: %d\n", i, (*p)[i].x, (*p)[i].y, point_refs[i]);
     }
 
     for(i = 0; i < h.matrix2x2s; i++) {
-        LOG("%d Matrix2x2 %f %f %f %f\n", i, (*m22)[i].xx, (*m22)[i].xy, (*m22)[i].yx, (*m22)[i].yy);
+        LOG("%d Matrix2x2 %f %f %f %f R: %d\n", i, (*m22)[i].xx, (*m22)[i].xy, (*m22)[i].yx, (*m22)[i].yy, m22_refs[i]);
     }
 
     for(i = 0; i < h.matrix3x2s; i++) {
-        LOG("%d Matrix3x2 %f %f %f %f %f %f\n", i, (*m32)[i].xx, (*m32)[i].xy, (*m32)[i].xz, (*m32)[i].yx, (*m32)[i].yy, (*m32)[i].yz);
+        LOG("%d Matrix3x2 %f %f %f %f %f %f R: %d\n", i, (*m32)[i].xx, (*m32)[i].xy, (*m32)[i].xz, (*m32)[i].yx, (*m32)[i].yy, (*m32)[i].yz, m32_refs[i]);
     }
 
     for(i = 0; i < h.walls; i++) {
-        LOG("%d Wall %hhu %02hX %hu %hu\n", i,
-            (*w)[i].texture, (*w)[i].shade, (*w)[i].bias, (*w)[i].transform);
+        LOG("%d Wall %hhu %02hX %hu %hu R: %d\n", i,
+            (*w)[i].texture, (*w)[i].shade, (*w)[i].bias, (*w)[i].transform, wall_refs[i]);
     }
 
     for(i = 0; i < h.lines; i++) {
@@ -259,8 +259,8 @@ void print_data() {
     }
 
     for(i = 0; i < h.flats; i++) {
-        LOG("%d Flat %hhu %02hX %hu %hu\n", i,
-            (*f)[i].texture, (*f)[i].shade, (*f)[i].bias, (*f)[i].transform);
+        LOG("%d Flat %hhu %02hX %hu %hu R: %d\n", i,
+            (*f)[i].texture, (*f)[i].shade, (*f)[i].bias, (*f)[i].transform, flat_refs[i]);
     }
 
     for(i = 0; i < h.sectors; i++) {
@@ -466,13 +466,144 @@ void show_unreferenced(int clean) {
 }
 #endif
 
+int point_in_sector(Sector *sector, float x, float y) {
+    Point *p1, *p2;
+    float slope;
+    float intercept;
+    int i;
+    /* iterate through sector lines and find if they encircle the given point */
+
+    /* sector lines are all clockwise, so the view will be on a determinable side of each line */
+    p1 = &(*p)[(*l)[sector->firstline].point];
+    for(i = 0; i < sector->lines; i++) {
+        p2 = &(*p)[(*l)[i + 1 == sector->lines ? sector->firstline : sector->firstline + i + 1].point];
+
+        if(p1->x == p2->x) {
+            /* line is straight up and down */
+            if(p2->y > p1->y) {
+                /* inside of sector is facing right */
+                if(x < p1->x) {
+                    /* view is to the left */
+                    return(0);
+                }
+            } else {
+                /* inside of sector is facing left */
+                if(x > p1->x) {
+                    /* view is to the right */
+                    return(0);
+                }
+            }
+        } else if(p1->y == p2->y) {
+            /* line is straight left to right */
+            if(p2->x > p1->x) {
+                /* inside of sector is facing down */
+                if(y > p1->y) {
+                    /* view is above */
+                    return(0);
+                }
+            } else {
+                /* inside of sector is facing up */
+                if(y < p1->y) {
+                    /* view is below */
+                    return(0);
+                }
+            }
+        } else {
+            /* get slope and find intercept then determine which side it should be on and which it is on */
+            if(fabs(p2->x - p1->x) < fabs(p2->y - p1->y)) {
+                /* vertical */
+                slope = (p2->x - p1->x) / (p2->y - p1->y);
+
+                if(p2->y > p1->y) {
+                    /* inside of sector is facing right */
+                    intercept = p1->x + ((y - p1->y) * slope);
+                    if(x <= intercept) {
+                        /* view is to the left */
+                        return(0);
+                    }
+                } else {
+                    /* inside of sector is facing left */
+                    intercept = p2->x + ((x - p2->y) * slope);
+                    if(x >= intercept) {
+                        /* view is to the right */
+                        return(0);
+                    }
+                }
+            } else {
+                /* horizontal */
+                slope = (p2->y - p1->y) / (p2->x - p1->x);
+
+                if(p2->x > p1->x) {
+                    /* inside of sector is facing down */
+                    intercept = p1->y + ((x - p1->x) * slope);
+                    if(y >= intercept) {
+                        /* view is above */
+                        return(0);
+                    }
+                } else {
+                    /* inside of sector is facing up */
+                    intercept = p2->y + ((x - p2->x) * slope);
+                    if(y <= intercept) {
+                        /* view is below */
+                        return(0);
+                    }
+                }
+            }
+        }
+
+        p1 = p2;
+    }
+
+    return(1);
+}
+
+int find_sector_point(float x, float y) {
+    int i;
+
+    for(i = 0; i < h.sectors; i++) {
+        if(point_in_sector(&(*s)[i], x, y) != 0) {
+            return(i);
+        }
+    }
+
+    return(-1);
+}
+
+void place_view_somewhere_sensible() {
+    int sindex, lindex;
+    Sector *sector;
+    Point *point;
+
+    sindex = find_sector_point(v.pos.x, v.pos.y);
+    if(sindex < 0) {
+        v.pos.x = 0.0;
+        v.pos.y = 0.0;
+        v.start = 0;
+        sector = &(*s)[0];
+        for(lindex = sector->firstline; lindex < sector->firstline + sector->lines; lindex++) {
+            point = &(*p)[(*l)[lindex].point];
+            v.pos.x += point->x;
+            v.pos.y += point->y;
+        }
+        v.pos.x /= sector->lines;
+        v.pos.y /= sector->lines;
+    } else {
+        v.start = sindex;
+    }
+}
+
 void apply_view_data(View_data *view) {
+    /*
+     * no longer necessary
     v.start = view->start;
+    */
     v.pos.x = (*p)[view->pos].x;
     v.pos.y = (*p)[view->pos].y;
     v.angle = view->angle;
     v.startheight = view->startheight;
     v.fov = view->fov;
+
+    v.start = find_sector_point(v.pos.x, v.pos.y);
 
     /* set the player's world height */
     v.height = (*s)[v.start].height[FLOOR] + v.startheight;
@@ -482,9 +613,6 @@ int init_map();
 int do_action(Sector *sector);
 
 int engine_load(unsigned char number, unsigned char view) {
-#ifndef EDITOR
-    Header h;
-#endif
     Data d;
     int i;
     off_t start = 0;
@@ -589,26 +717,31 @@ int engine_load(unsigned char number, unsigned char view) {
     if(point_refs == NULL) {
         goto error_open;
     }
+    memset(point_refs, 0, h.points * sizeof(int));
 
     m22_refs = malloc(h.matrix2x2s * sizeof(int));
     if(m22_refs == NULL) {
         goto error_open;
     }
+    memset(m22_refs, 0, h.matrix2x2s * sizeof(int));
 
     m32_refs = malloc(h.matrix3x2s * sizeof(int));
     if(m32_refs == NULL) {
         goto error_open;
     }
+    memset(m32_refs, 0, h.matrix3x2s * sizeof(int));
 
     wall_refs = malloc(h.walls * sizeof(int));
     if(wall_refs == NULL) {
         goto error_open;
     }
+    memset(wall_refs, 0, h.walls * sizeof(int));
 
     flat_refs = malloc(h.flats * sizeof(int));
     if(flat_refs == NULL) {
         goto error_open;
     }
+    memset(flat_refs, 0, h.flats * sizeof(int));
 #endif
 
     start += sizeof(Header);
@@ -674,8 +807,8 @@ int engine_load(unsigned char number, unsigned char view) {
         (*f)[i].bias = d.f.bias;
         (*f)[i].transform = d.f.transform;
 #ifdef EDITOR
-        point_refs[d.w.bias]++;
-        m22_refs[d.w.transform]++;
+        point_refs[d.f.bias]++;
+        m22_refs[d.f.transform]++;
 #endif
     }
 
@@ -1500,6 +1633,34 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
     }
 }
 
+void set_view_from_file(int view) {
+    /* views aren't stored, so load the view from file */
+    /* if anything here fails, something's probably really bad */
+
+    View_data vd;
+    off_t start = 0;
+
+    /* don't bother chacking for error since this map had to have loaded before already.. */
+    open_map_p(mapnum);
+
+    if(view >= h.views) {
+        view = 0;
+    }
+
+    start = sizeof(Header) +
+            (h.points * sizeof(Point_data)) +
+            (h.matrix2x2s * sizeof(Matrix2x2_data)) +
+            (h.matrix3x2s * sizeof(Matrix3x2_data)) +
+            (h.lines * sizeof(Line_data)) +
+            (h.sectors * sizeof(Sector_data)) +
+            (h.links * sizeof(Link_data));
+
+    read_map_p(start + (view * sizeof(View_data)), sizeof(View_data), &vd);
+    close_map_p();
+
+    apply_view_data(&vd);
+}
+
 int do_action(Sector *sector) {
     switch(GET_ACTION(sector->action)) {
         case ACTION_WARP:
@@ -1508,33 +1669,7 @@ int do_action(Sector *sector) {
             decode_warp(sector->action, &map, &view);
 
             if(map == mapnum) {
-                /* views aren't stored, so load the view from file */
-
-                Header h;
-                View_data vd;
-                off_t start = 0;
-
-                /* don't bother chacking for error since this map had to have loaded before already.. */
-                open_map_p(mapnum);
-
-                read_map_p(0, sizeof(Header), &h);
-
-                if(view >= h.views) {
-                    return(0);
-                }
-
-                start = sizeof(Header) +
-                        (h.points * sizeof(Point_data)) +
-                        (h.matrix2x2s * sizeof(Matrix2x2_data)) +
-                        (h.matrix3x2s * sizeof(Matrix3x2_data)) +
-                        (h.lines * sizeof(Line_data)) +
-                        (h.sectors * sizeof(Sector_data)) +
-                        (h.links * sizeof(Link_data));
-
-                read_map_p(start + (view * sizeof(View_data)), sizeof(View_data), &vd);
-                apply_view_data(&vd);
-
-                close_map_p();
+                set_view_from_file(mapnum);
             } else {
                 engine_load(map, view);
             }
@@ -1562,7 +1697,7 @@ void engine_turn(float angle) {
     }
 }
 
-void engine_move(float x, float y) {
+int engine_move(float x, float y) {
     Point slope;
     Point dest;
     int vvertical;
@@ -1603,7 +1738,7 @@ void engine_move(float x, float y) {
 
         /* shouldn't happen, but in case the ray misses for some reason */
         if(lindex < 0) {
-            return;
+            return(1);
         }
         line = &(*l)[lindex];
 
@@ -1627,7 +1762,7 @@ void engine_move(float x, float y) {
          * this isn't intended to be very interactive, so for now, don't bother with real collision
          * detection, just make sure the view can't leave where there're no sectors */
         if(line->sector == NO_SECTOR) {
-            return;
+            return(1);
         }
 
         /* update working position and sector */
@@ -1643,7 +1778,7 @@ void engine_move(float x, float y) {
 #endif
             if(do_action(sector)) {
                 /* do_action indicated that it already updated the view state */
-                return;
+                return(0);
             }
 #ifdef EDITOR
         }
@@ -1655,10 +1790,12 @@ void engine_move(float x, float y) {
     v.pos.y = dest.y;
     v.start = sindex;
     v.height = sector->height[FLOOR] + v.startheight;
+
+    return(0);
 }
 
 void engine_step_waypoint() {
-    Point *point;
+    Point *point = NULL;
     Point slope;
     float angle_to;
     float angle;
@@ -1691,8 +1828,19 @@ void engine_step_waypoint() {
         }
     }
 
-    engine_move(sin(v.angle) * STEP_SPEED,
-                cos(v.angle) * STEP_SPEED);
+    if(engine_move(sin(v.angle) * STEP_SPEED,
+                   cos(v.angle) * STEP_SPEED)) {
+        if(point != NULL) {
+            v.pos.x = point->x;
+            v.pos.y = point->y;
+
+            /* should just end up updating the view sector */
+            place_view_somewhere_sensible();
+        } else {
+            /* nothing left to do so just completely reset */
+            set_view_from_file(0);
+        }
+    }
 }
 
 #ifdef EDITOR
@@ -1963,190 +2111,7 @@ int get_point(unsigned int x, unsigned int y,
     return(pindex2);
 }
 
-int point_in_sector(Sector *sector, float x, float y) {
-    Point *p1, *p2;
-    float slope;
-    float intercept;
-    int i;
-    /* iterate through sector lines and find if they encircle the given point */
-
-    /* sector lines are all clockwise, so the view will be on a determinable side of each line */
-    p1 = &(*p)[(*l)[sector->firstline].point];
-    for(i = 0; i < sector->lines; i++) {
-        p2 = &(*p)[(*l)[i + 1 == sector->lines ? sector->firstline : sector->firstline + i + 1].point];
-
-        if(p1->x == p2->x) {
-            /* line is straight up and down */
-            if(p2->y > p1->y) {
-                /* inside of sector is facing right */
-                if(x < p1->x) {
-                    /* view is to the left */
-                    return(0);
-                }
-            } else {
-                /* inside of sector is facing left */
-                if(x > p1->x) {
-                    /* view is to the right */
-                    return(0);
-                }
-            }
-        } else if(p1->y == p2->y) {
-            /* line is straight left to right */
-            if(p2->x > p1->x) {
-                /* inside of sector is facing down */
-                if(y > p1->y) {
-                    /* view is above */
-                    return(0);
-                }
-            } else {
-                /* inside of sector is facing up */
-                if(y < p1->y) {
-                    /* view is below */
-                    return(0);
-                }
-            }
-        } else {
-            /* get slope and find intercept then determine which side it should be on and which it is on */
-            if(fabs(p2->x - p1->x) < fabs(p2->y - p1->y)) {
-                /* vertical */
-                slope = (p2->x - p1->x) / (p2->y - p1->y);
-
-                if(p2->y > p1->y) {
-                    /* inside of sector is facing right */
-                    intercept = p1->x + ((y - p1->y) * slope);
-                    if(x <= intercept) {
-                        /* view is to the left */
-                        return(0);
-                    }
-                } else {
-                    /* inside of sector is facing left */
-                    intercept = p2->x + ((x - p2->y) * slope);
-                    if(x >= intercept) {
-                        /* view is to the right */
-                        return(0);
-                    }
-                }
-            } else {
-                /* horizontal */
-                slope = (p2->y - p1->y) / (p2->x - p1->x);
-
-                if(p2->x > p1->x) {
-                    /* inside of sector is facing down */
-                    intercept = p1->y + ((x - p1->x) * slope);
-                    if(y >= intercept) {
-                        /* view is above */
-                        return(0);
-                    }
-                } else {
-                    /* inside of sector is facing up */
-                    intercept = p2->y + ((x - p2->x) * slope);
-                    if(y <= intercept) {
-                        /* view is below */
-                        return(0);
-                    }
-                }
-            }
-        }
-
-        p1 = p2;
-    }
-
-    return(1);
-}
-
-int find_sector_point(float x, float y) {
-    int i;
-
-    for(i = 0; i < h.sectors; i++) {
-        if(point_in_sector(&(*s)[i], x, y) != 0) {
-            return(i);
-        }
-    }
-
-    return(-1);
-}
-
-void place_view_somewhere_sensible() {
-    int sindex, lindex;
-    Sector *sector;
-    Point *point;
-
-    sindex = find_sector_point(v.pos.x, v.pos.y);
-    if(sindex < 0) {
-        v.pos.x = 0.0;
-        v.pos.y = 0.0;
-        v.start = 0;
-        sector = &(*s)[0];
-        for(lindex = sector->firstline; lindex < sector->firstline + sector->lines; lindex++) {
-            point = &(*p)[(*l)[lindex].point];
-            v.pos.x += point->x;
-            v.pos.y += point->y;
-        }
-        v.pos.x /= sector->lines;
-        v.pos.y /= sector->lines;
-    } else {
-        v.start = sindex;
-    }
-}
-
 /* Map structure modification functions */
-
-int add_point(float x, float y) {
-    Point (*new_p)[];
-    int *new_point_refs;
-    unsigned int i, j;
-
-    unsigned short firstpoint;
-    unsigned int count;
-    int found;
-
-    if(h.points > 0) {
-        /* try to find the point */
-        for(i = 0; i < h.points; i++) {
-            if((*p)[i].x == x && (*p)[i].y == y) {
-                /* make sure point isn't in a waypoint list */
-                found = 0;
-                for(j = 0; j < h.sectors; j++) {
-                    if(GET_ACTION((*s)[j].action) == ACTION_WAYPOINT) {
-                        decode_waypoint((*s)[j].action,
-                                        &firstpoint,
-                                        &count);
-                        if(i >= firstpoint && i < firstpoint + count) {
-                            found = 1;
-                            break;
-                        }
-                    }
-                }
-                if(found) {
-                    continue;
-                }
-
-                point_refs[i]++;
-                return(i);
-            }
-        }
-    }
-
-    /* resize array */
-    new_p = realloc(p, (h.points + 1) * sizeof(Point));
-    if(new_p == NULL) {
-        LOG("realloc() failed\n");
-        return(-1);
-    }
-    p = new_p;
-    new_point_refs = realloc(point_refs, (h.points + 1) * sizeof(int));
-    if(new_point_refs == NULL) {
-        LOG("realloc() failed\n");
-        return(-1);
-    }
-    point_refs = new_point_refs;
-
-    (*p)[h.points].x = x;
-    (*p)[h.points].y = y;
-    point_refs[h.points] = 1;
-    h.points++;
-    return(h.points-1);
-}
 
 int delete_points(int pindex, int amount) {
     Point (*new_p)[];
@@ -2214,7 +2179,7 @@ int delete_points(int pindex, int amount) {
     point_refs = new_point_refs;
     h.points -= amount;
 
-    return(0);
+    return(1);
 }
 
 int deref_point(int pindex) {
@@ -2226,33 +2191,75 @@ int deref_point(int pindex) {
     return(0);
 }
 
-int modify_point(int pindex,
-                 float x, float y) {
-    Point *point = &(*p)[pindex];
-    int new_pindex;
+int exchange_refs_point(int pindex, int new_pindex) {
+    int ret;
 
-    /* if this is the only reference, just modify it */
-    if(point_refs[pindex] == 1) {
-        point->x = x;
-        point->y = y;
-        return(pindex);
+    point_refs[new_pindex]++;
+    if(pindex >= 0) {
+        ret = deref_point(pindex);
+        if(ret < 0) {
+            return(-1);
+        } else if(ret > 0 && new_pindex > pindex) {
+            new_pindex--;
+        }
     }
-
-    /* if this won't change anything, just return it */
-    if(point->x == x && point->y == y) {
-        return(pindex);
-    }
-
-    /* otherwise, try adding a new point with the new value,
-     * if it's found, it'll have its refcount increased */
-    new_pindex = add_point(x, y);
-    if(new_pindex < 0) {
-        return(-1);
-    }
-    /* dereference the old point */
-    deref_point(pindex);
 
     return(new_pindex);
+}
+ 
+int set_point(float x, float y) {
+    Point (*new_p)[];
+    int *new_point_refs;
+    unsigned int i, j;
+
+    unsigned short firstpoint;
+    unsigned int count;
+    int found;
+
+    /* try to find the point */
+    for(i = 0; i < h.points; i++) {
+        if((*p)[i].x == x && (*p)[i].y == y) {
+            /* make sure point isn't in a waypoint list */
+            found = 0;
+            for(j = 0; j < h.sectors; j++) {
+                if(GET_ACTION((*s)[j].action) == ACTION_WAYPOINT) {
+                    decode_waypoint((*s)[j].action,
+                                    &firstpoint,
+                                    &count);
+                    if(i >= firstpoint && i < firstpoint + count) {
+                        found = 1;
+                        break;
+                    }
+                }
+            }
+            if(found) {
+                continue;
+            }
+
+            return(i);
+        }
+    }
+
+    /* didn't find it, create a new point */
+    /* resize array */
+    new_p = realloc(p, (h.points + 1) * sizeof(Point));
+    if(new_p == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    p = new_p;
+    new_point_refs = realloc(point_refs, (h.points + 1) * sizeof(int));
+    if(new_point_refs == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    point_refs = new_point_refs;
+
+    (*p)[h.points].x = x;
+    (*p)[h.points].y = y;
+    point_refs[h.points] = 0;
+    h.points++;
+    return(h.points-1);
 }
 
 int expand_points(int pindex, int amount) {
@@ -2333,53 +2340,13 @@ int insert_point(int pindex,
     if(expand_points(pindex, 1) < 0) {
         return(-1);
     }
-    /* get pointer here after line array may have moved */
+    /* get pointer here after point array may have moved */
     point = &(*p)[pindex];
 
     point->x = x;
     point->y = y;
 
     return(0);
-}
-
-int add_matrix2x2(float xx, float xy,
-                  float yx, float yy) {
-    Matrix2x2 (*new_m22)[];
-    int *new_m22_refs;
-    unsigned int i;
-
-    if(h.matrix2x2s > 0) {
-        /* try to find the point */
-        for(i = 0; i < h.matrix2x2s; i++) {
-            if((*m22)[i].xx == xx && (*m22)[i].xy == xy &&
-               (*m22)[i].yx == yx && (*m22)[i].yy == yy) {
-                m22_refs[i]++;
-                return(i);
-            }
-        }
-    }
-
-    /* resize array */
-    new_m22 = realloc(m22, (h.matrix2x2s + 1) * sizeof(Matrix2x2));
-    if(new_m22 == NULL) {
-        LOG("realloc() failed\n");
-        return(-1);
-    }
-    m22 = new_m22;
-    new_m22_refs = realloc(m22_refs, (h.matrix2x2s + 1) * sizeof(int));
-    if(new_m22_refs == NULL) {
-        LOG("realloc() failed\n");
-        return(-1);
-    }
-    m22_refs = new_m22_refs;
-
-    (*m22)[h.matrix2x2s].xx = xx;
-    (*m22)[h.matrix2x2s].xy = xy;
-    (*m22)[h.matrix2x2s].yx = yx;
-    (*m22)[h.matrix2x2s].yy = yy;
-    m22_refs[h.matrix2x2s] = 1;
-    h.matrix2x2s++;
-    return(h.matrix2x2s-1);
 }
 
 int delete_matrix2x2(int m22index) {
@@ -2413,7 +2380,7 @@ int delete_matrix2x2(int m22index) {
     m22_refs = new_m22_refs;
     h.matrix2x2s--;
 
-    return(0);
+    return(1);
 }
 
 int deref_matrix2x2(int m22index) {
@@ -2425,80 +2392,57 @@ int deref_matrix2x2(int m22index) {
     return(0);
 }
 
-int modify_matrix2x2(int m22index,
-                     float xx, float xy,
-                     float yx, float yy) {
-    Matrix2x2 *matrix2x2 = &(*m22)[m22index];
-    int new_m22index;
+int exchange_refs_matrix2x2(int m22index, int new_m22index) {
+    int ret;
 
-    /* if this is the only reference, just modify it */
-    if(m22_refs[m22index] == 1) {
-        matrix2x2->xx = xx;
-        matrix2x2->xy = xy;
-        matrix2x2->yx = yx;
-        matrix2x2->yy = yy;
-        return(m22index);
+    m22_refs[new_m22index]++;
+    if(m22index >= 0) {
+        ret = deref_matrix2x2(m22index);
+        if(ret < 0) {
+            return(-1);
+        } else if(ret > 0 && new_m22index > m22index) {
+            new_m22index--;
+        }
     }
-
-    /* if this won't change anything, just return it */
-    if(matrix2x2->xx == xx && matrix2x2->xy == xy &&
-       matrix2x2->yx == yx && matrix2x2->yy == yy) {
-        return(m22index);
-    }
-
-    /* otherwise, try adding a new point with the new value,
-     * if it's found, it'll have its refcount increased */
-    new_m22index = add_matrix2x2(xx, xy,
-                                 yx, yy);
-    if(new_m22index < 0) {
-        return(-1);
-    }
-    /* dereference the old matrix2x2 */
-    deref_matrix2x2(m22index);
 
     return(new_m22index);
 }
-
-int add_matrix3x2(float xx, float xy, float xz,
-                  float yx, float yy, float yz) {
-    Matrix3x2 (*new_m32)[];
-    int *new_m32_refs;
+ 
+int set_matrix2x2(float xx, float xy,
+                  float yx, float yy) {
+    Matrix2x2 (*new_m22)[];
+    int *new_m22_refs;
     unsigned int i;
 
-    if(h.matrix3x2s > 0) {
-        /* try to find the point */
-        for(i = 0; i < h.matrix3x2s; i++) {
-            if((*m32)[i].xx == xx && (*m32)[i].xy == xy && (*m32)[i].xz == xz &&
-               (*m32)[i].yx == yx && (*m32)[i].yy == yy && (*m32)[i].yz == yz) {
-                m32_refs[i]++;
-                return(i);
-            }
+    /* try to find the same matrix */
+    for(i = 0; i < h.matrix2x2s; i++) {
+        if((*m22)[i].xx == xx && (*m22)[i].xy == xy &&
+           (*m22)[i].yx == yx && (*m22)[i].yy == yy) {
+            return(i);
         }
     }
 
     /* resize array */
-    new_m32 = realloc(m32, (h.matrix3x2s + 1) * sizeof(Matrix3x2));
-    if(new_m32 == NULL) {
+    new_m22 = realloc(m22, (h.matrix2x2s + 1) * sizeof(Matrix2x2));
+    if(new_m22 == NULL) {
         LOG("realloc() failed\n");
         return(-1);
     }
-    m32 = new_m32;
-    new_m32_refs = realloc(m32_refs, (h.matrix3x2s + 1) * sizeof(int));
-    if(new_m32_refs == NULL) {
+    m22 = new_m22;
+    new_m22_refs = realloc(m22_refs, (h.matrix2x2s + 1) * sizeof(int));
+    if(new_m22_refs == NULL) {
         LOG("realloc() failed\n");
         return(-1);
     }
-    m32_refs = new_m32_refs;
+    m22_refs = new_m22_refs;
 
-    (*m32)[h.matrix3x2s].xx = xx;
-    (*m32)[h.matrix3x2s].xy = xy;
-    (*m32)[h.matrix3x2s].xz = xz;
-    (*m32)[h.matrix3x2s].yx = yx;
-    (*m32)[h.matrix3x2s].yy = yy;
-    (*m32)[h.matrix3x2s].yz = yz;
-    m32_refs[h.matrix3x2s] = 1;
-    h.matrix3x2s++;
-    return(h.matrix3x2s-1);
+    (*m22)[h.matrix2x2s].xx = xx;
+    (*m22)[h.matrix2x2s].xy = xy;
+    (*m22)[h.matrix2x2s].yx = yx;
+    (*m22)[h.matrix2x2s].yy = yy;
+    m22_refs[h.matrix2x2s] = 0;
+    h.matrix2x2s++;
+    return(h.matrix2x2s-1);
 }
 
 int delete_matrix3x2(int m32index) {
@@ -2532,7 +2476,7 @@ int delete_matrix3x2(int m32index) {
     m32_refs = new_m32_refs;
     h.matrix3x2s--;
 
-    return(0);
+    return(1);
 }
 
 int deref_matrix3x2(int m32index) {
@@ -2544,89 +2488,73 @@ int deref_matrix3x2(int m32index) {
     return(0);
 }
 
-int modify_matrix3x2(int m32index,
-                     float xx, float xy, float xz,
-                     float yx, float yy, float yz) {
-    Matrix3x2 *matrix3x2 = &(*m32)[m32index];
-    int new_m32index;
+int exchange_refs_matrix3x2(int m32index, int new_m32index) {
+    int ret;
 
-    /* if this is the only reference, just modify it */
-    if(m32_refs[m32index] == 1) {
-        matrix3x2->xx = xx;
-        matrix3x2->xy = xy;
-        matrix3x2->xz = xz;
-        matrix3x2->yx = yx;
-        matrix3x2->yy = yy;
-        matrix3x2->yz = yz;
-        return(m32index);
+    m32_refs[new_m32index]++;
+    if(m32index >= 0) {
+        ret = deref_matrix3x2(m32index);
+        if(ret < 0) {
+            return(-1);
+        } else if(ret > 0 && new_m32index > m32index) {
+            new_m32index--;
+        }
     }
-
-    /* if this won't change anything, just return it */
-    if(matrix3x2->xx == xx && matrix3x2->xy == xy && matrix3x2->xy == xz &&
-       matrix3x2->yx == yx && matrix3x2->yy == yy && matrix3x2->yy == yz) {
-        return(m32index);
-    }
-
-    /* otherwise, try adding a new point with the new value,
-     * if it's found, it'll have its refcount increased */
-    new_m32index = add_matrix3x2(xx, xy, xz,
-                                 yx, yy, yz);
-    if(new_m32index < 0) {
-        return(-1);
-    }
-    /* dereference the old matrix3x2 */
-    deref_matrix3x2(m32index);
 
     return(new_m32index);
 }
-
-int add_wall(unsigned char texture,
-             unsigned short shade,
-             unsigned short bias,
-             unsigned short transform) {
-    Wall (*new_w)[];
-    int *new_wall_refs;
+ 
+int set_matrix3x2(float xx, float xy, float xz,
+                  float yx, float yy, float yz) {
+    Matrix3x2 (*new_m32)[];
+    int *new_m32_refs;
     unsigned int i;
 
-    if(h.walls > 0) {
-        /* try to find the point */
-        for(i = 0; i < h.walls; i++) {
-            if((*w)[i].texture == texture &&
-               (*w)[i].shade == shade &&
-               (*w)[i].bias == bias &&
-               (*w)[i].transform == transform) {
-                wall_refs[i]++;
-                return(i);
-            }
+    /* try to find the same matrix */
+    for(i = 0; i < h.matrix3x2s; i++) {
+        if((*m32)[i].xx == xx && (*m32)[i].xy == xy && (*m32)[i].xz == xz &&
+           (*m32)[i].yx == yx && (*m32)[i].yy == yy && (*m32)[i].yz == yz) {
+            return(i);
         }
     }
 
     /* resize array */
-    new_w = realloc(w, (h.walls + 1) * sizeof(Wall));
-    if(new_w == NULL) {
+    new_m32 = realloc(m32, (h.matrix3x2s + 1) * sizeof(Matrix3x2));
+    if(new_m32 == NULL) {
         LOG("realloc() failed\n");
         return(-1);
     }
-    w = new_w;
-    new_wall_refs = realloc(wall_refs, (h.walls + 1) * sizeof(int));
-    if(new_wall_refs == NULL) {
+    m32 = new_m32;
+    new_m32_refs = realloc(m32_refs, (h.matrix3x2s + 1) * sizeof(int));
+    if(new_m32_refs == NULL) {
         LOG("realloc() failed\n");
         return(-1);
     }
-    wall_refs = new_wall_refs;
-    (*w)[h.walls].texture = texture;
-    (*w)[h.walls].shade = shade;
-    (*w)[h.walls].bias = bias;
-    (*w)[h.walls].transform = transform;
-    wall_refs[h.walls] = 1;
-    h.walls++;
-    return(h.walls-1);
+    m32_refs = new_m32_refs;
+
+    (*m32)[h.matrix3x2s].xx = xx;
+    (*m32)[h.matrix3x2s].xy = xy;
+    (*m32)[h.matrix3x2s].xz = xz;
+    (*m32)[h.matrix3x2s].yx = yx;
+    (*m32)[h.matrix3x2s].yy = yy;
+    (*m32)[h.matrix3x2s].yz = yz;
+    m32_refs[h.matrix3x2s] = 0;
+    h.matrix3x2s++;
+    return(h.matrix3x2s-1);
 }
 
 int delete_wall(int windex) {
     Wall (*new_w)[];
     int *new_wall_refs;
     int i;
+
+    if(deref_point((*w)[windex].bias) < 0) {
+        return(-1);
+    }
+
+    if(deref_matrix3x2((*w)[windex].transform) < 0) {
+        return(-1);
+    }
 
     if(windex < h.walls - 1) {
         /* if this isn't the last entry, shift everything back and repoint everything */
@@ -2669,84 +2597,62 @@ int deref_wall(int windex) {
     return(0);
 }
 
-int modify_wall(int windex,
-                unsigned char texture,
-                unsigned short shade,
-                unsigned short bias,
-                unsigned short transform) {
-    Wall *wall = &(*w)[windex];
-    int new_windex;
+int exchange_refs_wall(int windex, int new_windex) {
+    int ret;
 
-    /* if this is the only reference, just modify it */
-    if(wall_refs[windex] == 1) {
-        wall->texture = texture;
-        wall->shade = shade;
-        wall->bias = bias;
-        wall->transform = transform;
-        return(windex);
+    wall_refs[new_windex]++;
+    if(windex >= 0) {
+        ret = deref_wall(windex);
+        if(ret < 0) {
+            return(-1);
+        } else if(ret > 0 && new_windex > windex) {
+            new_windex--;
+        }
     }
-
-    /* if this won't change anything, just return it */
-    if(wall->texture == texture &&
-       wall->shade == shade &&
-       wall->bias == bias &&
-       wall->transform == transform) {
-        return(windex);
-    }
-
-    /* otherwise, try adding a new point with the new value,
-     * if it's found, it'll have its refcount increased */
-    new_windex = add_wall(texture, shade, bias, transform);
-    if(new_windex < 0) {
-        return(-1);
-    }
-    /* dereference the old wall */
-    deref_wall(windex);
 
     return(new_windex);
 }
-
-int add_flat(unsigned char texture,
+ 
+int set_wall(unsigned char texture,
              unsigned short shade,
              unsigned short bias,
              unsigned short transform) {
-    Flat (*new_f)[];
-    int *new_flat_refs;
+    Wall (*new_w)[];
+    int *new_wall_refs;
     unsigned int i;
 
-    if(h.flats > 0) {
-        /* try to find the point */
-        for(i = 0; i < h.flats; i++) {
-            if((*f)[i].texture == texture &&
-               (*f)[i].shade == shade &&
-               (*f)[i].bias == bias &&
-               (*f)[i].transform == transform) {
-                flat_refs[i]++;
-                return(i);
-            }
+    /* try to find the same wall */
+    for(i = 0; i < h.walls; i++) {
+        if((*w)[i].texture == texture &&
+           (*w)[i].shade == shade &&
+           (*w)[i].bias == bias &&
+           (*w)[i].transform == transform) {
+            return(i);
         }
     }
 
     /* resize array */
-    new_f = realloc(f, (h.flats + 1) * sizeof(Flat));
-    if(new_f == NULL) {
+    new_w = realloc(w, (h.walls + 1) * sizeof(Wall));
+    if(new_w == NULL) {
         LOG("realloc() failed\n");
         return(-1);
     }
-    f = new_f;
-    new_flat_refs = realloc(flat_refs, (h.flats + 1) * sizeof(int));
-    if(new_flat_refs == NULL) {
+    w = new_w;
+    new_wall_refs = realloc(wall_refs, (h.walls + 1) * sizeof(int));
+    if(new_wall_refs == NULL) {
         LOG("realloc() failed\n");
         return(-1);
     }
-    flat_refs = new_flat_refs;
-    (*f)[h.flats].texture = texture;
-    (*f)[h.flats].shade = shade;
-    (*f)[h.flats].bias = bias;
-    (*f)[h.flats].transform = transform;
-    flat_refs[h.flats] = 1;
-    h.flats++;
-    return(h.flats-1);
+    wall_refs = new_wall_refs;
+    (*w)[h.walls].texture = texture;
+    (*w)[h.walls].shade = shade;
+    (*w)[h.walls].bias = bias;
+    point_refs[bias]++;
+    (*w)[h.walls].transform = transform;
+    m32_refs[transform]++;
+    wall_refs[h.walls] = 0;
+    h.walls++;
+    return(h.walls-1);
 }
 
 int delete_flat(int findex) {
@@ -2754,6 +2660,14 @@ int delete_flat(int findex) {
     int *new_flat_refs;
     int i;
 
+    if(deref_point((*f)[findex].bias) < 0) {
+        return(-1);
+    }
+
+    if(deref_matrix2x2((*f)[findex].transform) < 0) {
+        return(-1);
+    }
+ 
     if(findex < h.flats - 1) {
         /* if this isn't the last entry, shift everything back and repoint everything */
         memmove(&(*f)[findex], &(*f)[findex+1], sizeof(Flat) * (h.flats - (findex + 1)));
@@ -2795,41 +2709,138 @@ int deref_flat(int findex) {
     return(0);
 }
 
-int modify_flat(int findex,
-                unsigned char texture,
-                unsigned short shade,
-                unsigned short bias,
-                unsigned short transform) {
-    Flat *flat = &(*f)[findex];
-    int new_findex;
+int exchange_refs_flat(int findex, int new_findex) {
+    int ret;
 
-    /* if this is the only reference, just modify it */
-    if(flat_refs[findex] == 1) {
-        flat->texture = texture;
-        flat->shade = shade;
-        flat->bias = bias;
-        flat->transform = transform;
-        return(findex);
+    flat_refs[new_findex]++;
+    if(findex >= 0) {
+        ret = deref_flat(findex);
+        if(ret < 0) {
+            return(-1);
+        } else if(ret > 0 && new_findex > findex) {
+            new_findex--;
+        }
     }
-
-    /* if this won't change anything, just return it */
-    if(flat->texture == texture &&
-       flat->shade == shade &&
-       flat->bias == bias &&
-       flat->transform == transform) {
-        return(findex);
-    }
-
-    /* otherwise, try adding a new point with the new value,
-     * if it's found, it'll have its refcount increased */
-    new_findex = add_flat(texture, shade, bias, transform);
-    if(new_findex < 0) {
-        return(-1);
-    }
-    /* dereference the old flat */
-    deref_flat(findex);
 
     return(new_findex);
+}
+ 
+int set_flat(unsigned char texture,
+             unsigned short shade,
+             unsigned short bias,
+             unsigned short transform) {
+    Flat (*new_f)[];
+    int *new_flat_refs;
+    unsigned int i;
+
+    /* try to find the same flat */
+    for(i = 0; i < h.flats; i++) {
+        if((*f)[i].texture == texture &&
+           (*f)[i].shade == shade &&
+           (*f)[i].bias == bias &&
+           (*f)[i].transform == transform) {
+            return(i);
+        }
+    }
+
+    /* resize array */
+    new_f = realloc(f, (h.flats + 1) * sizeof(Flat));
+    if(new_f == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    f = new_f;
+    new_flat_refs = realloc(flat_refs, (h.flats + 1) * sizeof(int));
+    if(new_flat_refs == NULL) {
+        LOG("realloc() failed\n");
+        return(-1);
+    }
+    flat_refs = new_flat_refs;
+    (*f)[h.flats].texture = texture;
+    (*f)[h.flats].shade = shade;
+    (*f)[h.flats].bias = bias;
+    point_refs[bias]++;
+    (*f)[h.flats].transform = transform;
+    m22_refs[transform]++;
+    flat_refs[h.flats] = 0;
+    h.flats++;
+    return(h.flats-1);
+}
+
+void store_flat(StoredFlat *stored_flat, int sindex, int which) {
+    Flat *flat = &(*f)[(*s)[sindex].flat[which]];
+
+    /* just keep a copy of it since the clipboard shouldn't affect the file refcounts */
+    memcpy(&((*stored_flat).bias), &(*p)[flat->bias], sizeof(Point));
+    memcpy(&((*stored_flat).transform), &(*m22)[flat->transform], sizeof(Matrix2x2));
+    memcpy(&((*stored_flat).flat), flat, sizeof(Flat));
+}
+
+int apply_stored_flat(StoredFlat *stored_flat, int sindex, int which) {
+    int bindex, mindex, findex;
+    findex = (*s)[sindex].flat[which];
+    Flat *flat = &(*f)[findex];
+
+    bindex = set_point((*stored_flat).bias.x, (*stored_flat).bias.y);
+    if(bindex < 0) {
+        return(-1);
+    }
+
+    mindex = set_matrix2x2((*stored_flat).transform.xx, (*stored_flat).transform.xy,
+                           (*stored_flat).transform.yx, (*stored_flat).transform.yy);
+    if(mindex < 0) {
+        return(-1);
+    }
+
+    findex = set_flat((*stored_flat).flat.texture, (*stored_flat).flat.shade, bindex, mindex);
+    if(findex < 0) {
+        return(-1);
+    }
+    findex = exchange_refs_flat((*s)[sindex].flat[which], findex);
+    if(findex < 0) {
+        return(-1);
+    }
+    (*s)[sindex].flat[which] = findex;
+
+    return(0);
+}
+
+void store_wall(StoredWall *stored_wall, int lindex, int which) {
+    Wall *wall = &(*w)[(*l)[lindex].wall[which]];
+
+    /* just keep a copy of it since the clipboard shouldn't affect the file refcounts */
+    memcpy(&(*stored_wall).bias, &(*p)[wall->bias], sizeof(Point));
+    memcpy(&(*stored_wall).transform, &(*m32)[wall->transform], sizeof(Matrix3x2));
+    memcpy(&(*stored_wall).wall, wall, sizeof(Wall));
+}
+
+int apply_stored_wall(StoredWall *stored_wall, int lindex, int which) {
+    int bindex, mindex, windex;
+    windex = (*l)[lindex].wall[which];
+    Wall *wall = &(*w)[windex];
+
+    bindex = set_point((*stored_wall).bias.x, (*stored_wall).bias.y);
+    if(bindex < 0) {
+        return(-1);
+    }
+
+    mindex = set_matrix3x2((*stored_wall).transform.xx, (*stored_wall).transform.xy, (*stored_wall).transform.xz,
+                           (*stored_wall).transform.yx, (*stored_wall).transform.yy, (*stored_wall).transform.yz);
+    if(mindex < 0) {
+        return(-1);
+    }
+
+    windex = set_wall((*stored_wall).wall.texture, (*stored_wall).wall.shade, bindex, mindex);
+    if(windex < 0) {
+        return(-1);
+    }
+    windex = exchange_refs_wall((*l)[lindex].wall[which], windex);
+    if(windex < 0) {
+        return(-1);
+    }
+    (*l)[lindex].wall[which] = windex;
+
+    return(0);
 }
 
 int add_line(int point, int sector,
@@ -2848,6 +2859,7 @@ int add_line(int point, int sector,
 
     line = &(*l)[h.lines - 1];
     line->point = point;
+    point_refs[point]++;
     line->sector = sector;
     line->wall[CEILING] = wall_ceiling;
     wall_refs[wall_ceiling]++;
@@ -2899,11 +2911,12 @@ int insert_line(int index,
     /* get pointer here after line array may have moved */
     line = &(*l)[index];
 
-    point = add_point(x, y);
+    point = set_point(x, y);
     if(point < 0) {
         return(-1);
     }
     line->point = point;
+    point_refs[point]++;
     line->sector = sector;
     wall_refs[wall_ceiling]++;
     line->wall[CEILING] = wall_ceiling;
@@ -3115,30 +3128,19 @@ int join_lines(int sindex, int pindex) {
     return(prev_lindex);
 }
 
-int set_point(int sindex, int pindex,
-              float x, float y) {
+int set_sector_point(int sindex, int pindex,
+                     float x, float y) {
     int lindex = find_line(sindex, pindex);
     if(lindex < 0) {
         return(-1);
     }
 
-    int new_point = modify_point((*l)[lindex].point, x, y);
-    if(new_point < 0) {
-        return(-1);
-    }
-    (*l)[lindex].point = new_point;
+    (*p)[(*l)[lindex].point].x = x;
+    (*p)[(*l)[lindex].point].y = y;
 
     place_view_somewhere_sensible();
 
     return(0);
-}
-
-void move_point(int pindex,
-                float x, float y) {
-    (*p)[pindex].x = x;
-    (*p)[pindex].y = y;
-
-    place_view_somewhere_sensible();
 }
 
 int set_line_wall(int lindex, int which,
@@ -3146,11 +3148,18 @@ int set_line_wall(int lindex, int which,
                   unsigned short shade,
                   unsigned short bias,
                   unsigned short transform) {
-    int new_wall = modify_wall((*l)[lindex].wall[which], texture, shade, bias, transform);
-    if(new_wall < 0) {
+    int windex = (*l)[lindex].wall[which];
+    int new_windex = set_wall(texture, shade, bias, transform);
+    if(new_windex < 0) {
         return(-1);
     }
-    (*l)[lindex].wall[which] = new_wall;
+
+    new_windex = exchange_refs_wall(windex, new_windex);
+    if(new_windex < 0) {
+        return(-1);
+    }
+
+    (*l)[lindex].wall[which] = new_windex;
 
     return(0);
 }
@@ -3178,12 +3187,18 @@ int set_line_shade(int lindex, int which,
 int set_line_bias(int lindex, int which,
                   float x, float y) {
     Wall *wall = &(*w)[(*l)[lindex].wall[which]];
-    int new_point = modify_point(wall->bias, x, y);
-    if(new_point < 0) {
+    int new_pindex = set_point(x, y);
+    if(new_pindex < 0) {
         return(-1);
     }
+
+    new_pindex = exchange_refs_point(wall->bias, new_pindex);
+    if(new_pindex < 0) {
+        return(-1);
+    }
+
     if(set_line_wall(lindex, which,
-                     wall->texture, wall->shade, new_point, wall->transform) < 0) {
+                     wall->texture, wall->shade, new_pindex, wall->transform)) {
         return(-1);
     }
 
@@ -3194,13 +3209,19 @@ int set_line_transform(int lindex, int which,
                        float xx, float xy, float xz,
                        float yx, float yy, float yz) {
     Wall *wall = &(*w)[(*l)[lindex].wall[which]];
-    int new_m32 = modify_matrix3x2(wall->transform, xx, xy, xz,
-                                                    yx, yy, yz);
-    if(new_m32 < 0) {
+    int new_m32index = set_matrix3x2(xx, xy, xz,
+                                     yx, yy, yz);
+    if(new_m32index < 0) {
         return(-1);
     }
+
+    new_m32index = exchange_refs_matrix3x2(wall->transform, new_m32index);
+    if(new_m32index < 0) {
+        return(-1);
+    }
+
     if(set_line_wall(lindex, which,
-                     wall->texture, wall->shade, wall->bias, new_m32) < 0) {
+                     wall->texture, wall->shade, wall->bias, new_m32index) < 0) {
         return(-1);
     }
 
@@ -3245,12 +3266,12 @@ int fix_line_transform(int sindex, int lindex, int which) {
     y = cos(slope);
     temp = y * 1000000;
     y = temp / 1000000.0;
-    m32index = add_matrix3x2(x, y, 0.0,
+    m32index = set_matrix3x2(x, y, 0.0,
                              matrix3x2->yx, matrix3x2->yy, matrix3x2->yz);
     if(m32index < 0) {
         return(-1);
     }
-    windex = add_wall(wall->texture, wall->shade, wall->bias, m32index);
+    windex = set_wall(wall->texture, wall->shade, wall->bias, m32index);
     if(windex < 0) {
         return(-1);
     }
@@ -3574,10 +3595,18 @@ int join_sectors(int sindex, int lindex) {
     /* insert the slice of 1 sector to another sector, except for the 2 lines between them and make that all 1 sector */
 
     /* deref walls from joining lines */
-    deref_wall(line->wall[CEILING]);
-    deref_wall(line->wall[FLOOR]);
-    deref_wall(other_line->wall[CEILING]);
-    deref_wall(other_line->wall[FLOOR]);
+    if(deref_wall(line->wall[CEILING]) < 0) {
+        return(-1);
+    }
+    if(deref_wall(line->wall[FLOOR]) < 0) {
+        return(-1);
+    }
+    if(deref_wall(other_line->wall[CEILING]) < 0) {
+        return(-1);
+    }
+    if(deref_wall(other_line->wall[FLOOR]) < 0) {
+        return(-1);
+    }
 
     /* copy other sector lines in to a buffer, excluding the joining line */
     Line lines[other_sector->lines - 1];
@@ -3637,11 +3666,18 @@ int set_sector_flat(int sindex, int which,
                     unsigned short shade,
                     unsigned short bias,
                     unsigned short transform) {
-    int new_flat = modify_flat((*s)[sindex].flat[which], texture, shade, bias, transform);
-    if(new_flat < 0) {
+    int findex = (*s)[sindex].flat[which];
+    int new_findex = set_flat(texture, shade, bias, transform);
+    if(new_findex < 0) {
         return(-1);
     }
-    (*s)[sindex].flat[which] = new_flat;
+
+    new_findex = exchange_refs_flat(findex, new_findex);
+    if(new_findex < 0) {
+        return(-1);
+    }
+
+    (*s)[sindex].flat[which] = new_findex;
 
     return(0);
 }
@@ -3669,12 +3705,18 @@ int set_sector_shade(int sindex, int which,
 int set_sector_bias(int sindex, int which,
                     float x, float y) {
     Flat *flat = &(*f)[(*s)[sindex].flat[which]];
-    int new_point = modify_point(flat->bias, x, y);
-    if(new_point < 0) {
+    int new_pindex = set_point(x, y);
+    if(new_pindex < 0) {
         return(-1);
     }
+
+    new_pindex = exchange_refs_point(flat->bias, new_pindex);
+    if(new_pindex < 0) {
+        return(-1);
+    }
+
     if(set_sector_flat(sindex, which,
-                       flat->texture, flat->shade, new_point, flat->transform) < 0) {
+                       flat->texture, flat->shade, new_pindex, flat->transform) < 0) {
         return(-1);
     }
 
@@ -3685,13 +3727,19 @@ int set_sector_transform(int sindex, int which,
                          float xx, float xy,
                          float yx, float yy) {
     Flat *flat = &(*f)[(*s)[sindex].flat[which]];
-    int new_m22 = modify_matrix2x2(flat->transform, xx, xy,
-                                                    yx, yy);
-    if(new_m22 < 0) {
+    int new_m22index = set_matrix2x2(xx, xy,
+                                     yx, yy);
+    if(new_m22index < 0) {
         return(-1);
     }
+
+    new_m22index = exchange_refs_point(flat->transform, new_m22index);
+    if(new_m22index < 0) {
+        return(-1);
+    }
+
     if(set_sector_flat(sindex, which,
-                       flat->texture, flat->shade, flat->bias, new_m22) < 0) {
+                       flat->texture, flat->shade, flat->bias, new_m22index) < 0) {
         return(-1);
     }
 
@@ -3850,7 +3898,7 @@ int add_view(float x, float y, float angle, float startheight, float fov) {
     }
     vs = new_vs;
 
-    view_pos = add_point(x, y);
+    view_pos = set_point(x, y);
     if(view_pos < 0) {
         return(-1);
     }
@@ -3933,63 +3981,63 @@ int init_map() {
     h.links = 0;
     h.views = 0;
 
-    no_scroll = add_point(0.0, 0.0);
+    no_scroll = set_point(0.0, 0.0);
     if(no_scroll < 0) {
         return(-1);
     }
-    north = add_matrix3x2(1.0, 0.0, 0.0,
+    north = set_matrix3x2(1.0, 0.0, 0.0,
                           0.0, 0.0, 1.0);
     if(north < 0) {
         return(-1);
     }
-    south = add_matrix3x2(-1.0, 0.0, 0.0,
+    south = set_matrix3x2(-1.0, 0.0, 0.0,
                            0.0, 0.0, 1.0);
     if(south < 0) {
         return(-1);
     }
-    west = add_matrix3x2(0.0, 1.0, 0.0,
+    west = set_matrix3x2(0.0, 1.0, 0.0,
                          0.0, 0.0, 1.0);
     if(west < 0) {
         return(-1);
     }
-    east = add_matrix3x2(0.0, -1.0, 0.0,
+    east = set_matrix3x2(0.0, -1.0, 0.0,
                          0.0,  0.0, 1.0);
     if(east < 0) {
         return(-1);
     }
-    flat_1x = add_matrix2x2(1.0, 0.0,
+    flat_1x = set_matrix2x2(1.0, 0.0,
                             0.0, 1.0);
     if(flat_1x < 0) {
         return(-1);
     }
 
     /* west, north, east, south */
-    firstpoint = add_point(-64.0, -64.0);
+    firstpoint = set_point(-64.0, -64.0);
     if(firstpoint < 0) {
         return(-1);
     }
-    if(add_point(-64.0, 64.0) < 0) {
+    if(set_point(-64.0, 64.0) < 0) {
         return(-1);
     }
-    if(add_point(64.0, 64.0) < 0) {
+    if(set_point(64.0, 64.0) < 0) {
         return(-1);
     }
-    if(add_point(64.0, -64.0) < 0) {
+    if(set_point(64.0, -64.0) < 0) {
         return(-1);
     }
-    north_wall = add_wall(0, 0x03, no_scroll, north);
+    north_wall = set_wall(0, 0x03, no_scroll, north);
     if(north_wall < 0) {
         return(-1);
     }
-    south_wall = add_wall(0, 0x18, no_scroll, south);
+    south_wall = set_wall(0, 0x18, no_scroll, south);
     if(south_wall < 0) {
         return(-1);
     }
-    west_wall = add_wall(0, 0xc0, no_scroll, west);
+    west_wall = set_wall(0, 0xc0, no_scroll, west);
     if(west_wall < 0) {
         return(-1);
     }
-    east_wall = add_wall(0, 0xc3, no_scroll, east);
+    east_wall = set_wall(0, 0xc3, no_scroll, east);
     if(east_wall < 0) {
         return(-1);
     }
@@ -4006,11 +4054,11 @@ int init_map() {
     if(add_line(firstpoint+3, NO_SECTOR, south_wall, south_wall) < 0) {
         return(-1);
     }
-    top_flat = add_flat(0, 0xd8, no_scroll, flat_1x);
+    top_flat = set_flat(0, 0xd8, no_scroll, flat_1x);
     if(top_flat < 0) {
         return(-1);
     }
-    bottom_flat = add_flat(0, 0x1b, no_scroll, flat_1x);
+    bottom_flat = set_flat(0, 0x1b, no_scroll, flat_1x);
     if(bottom_flat < 0) {
         return(-1);
     }
@@ -4092,7 +4140,7 @@ void save_file() {
     }
 
     /* view points are referenced from the point list */
-    viewpoint = add_point(v.pos.x, v.pos.y);
+    viewpoint = set_point(v.pos.x, v.pos.y);
 
     if(fwrite(&h, 1, sizeof(Header), out) < sizeof(Header)) {
         LOG("Writing header failed.\n");
@@ -4192,6 +4240,7 @@ void save_file() {
 
 error:
     if(viewpoint >= 0) {
+        /* erroring out anyway, don't check for error here */
         deref_point(viewpoint);
     }
 

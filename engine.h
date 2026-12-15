@@ -135,10 +135,23 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
 #endif
         );
 void engine_turn(float angle);
-void engine_move(float x, float y);
+int engine_move(float x, float y);
 void engine_step_waypoint();
 
 #ifdef EDITOR
+/* clipboard */
+typedef struct {
+    Point bias;
+    Matrix3x2 transform;
+    Wall wall;
+} StoredWall;
+
+typedef struct {
+    Point bias;
+    Matrix2x2 transform;
+    Flat flat;
+} StoredFlat;
+
 void print_data();
 void show_unreferenced(int clean);
 
@@ -181,28 +194,15 @@ extern Flat (*f)[];
 extern Sector (*s)[];
 extern View_data (*vs)[];
 
-int add_point(float x, float y);
-int add_matrix2x2(float xx, float xy,
-                  float yx, float yy);
-int add_matrix3x2(float xx, float xy, float xz,
-                  float yx, float yy, float yz);
-int add_flat(unsigned char texture,
-             unsigned short shade,
-             unsigned short bias,
-             unsigned short transform);
-int deref_flat(int findex);
-int add_wall(unsigned char texture,
-             unsigned short shade,
-             unsigned short bias,
-             unsigned short transform);
-int deref_wall(int windex);
+void store_flat(StoredFlat *stored_flat, int sindex, int which);
+int apply_stored_flat(StoredFlat *stored_flat, int sindex, int which);
+void store_wall(StoredWall *stored_wall, int lindex, int which);
+int apply_stored_wall(StoredWall *stored_wall, int lindex, int which);
 
 int split_line(int sindex, int lindex);
 int join_lines(int sindex, int pindex);
-int set_point(int sindex, int pindex,
-              float x, float y);
-void move_point(int pindex,
-                float x, float y);
+int set_sector_point(int sindex, int pindex,
+                     float x, float y);
 int set_line_texture(int lindex, int which,
                      unsigned char texture);
 int set_line_shade(int lindex, int which,
