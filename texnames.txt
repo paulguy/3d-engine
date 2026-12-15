@@ -10,3 +10,5 @@ bookshelf
 wood
 tile_asbestos
 tile_rough
+sink
+tile_porcelain
