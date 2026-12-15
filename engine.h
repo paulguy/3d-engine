@@ -201,7 +201,7 @@ int apply_stored_wall(StoredWall *stored_wall, int lindex, int which);
 
 int split_line(int sindex, int lindex);
 int join_lines(int sindex, int pindex);
-int set_sector_point(int sindex, int pindex,
+int set_sector_point(int pindex,
                      float x, float y);
 int set_line_texture(int lindex, int which,
                      unsigned char texture);

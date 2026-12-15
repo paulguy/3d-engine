@@ -403,7 +403,7 @@ void split_sector_cb(int sindex, int lindex, int pindex) {
 }
 
 void set_point_cb(float x, float y) {
-    if(set_sector_point(s_sector, s_point, x, y) < 0) {
+    if(set_sector_point(s_point, x, y) < 0) {
         fprintf(stderr, "Set point failed.\n");
     }
 }

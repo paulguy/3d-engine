@@ -2779,7 +2779,6 @@ void store_flat(StoredFlat *stored_flat, int sindex, int which) {
 int apply_stored_flat(StoredFlat *stored_flat, int sindex, int which) {
     int bindex, mindex, findex;
     findex = (*s)[sindex].flat[which];
-    Flat *flat = &(*f)[findex];
 
     bindex = set_point((*stored_flat).bias.x, (*stored_flat).bias.y);
     if(bindex < 0) {
@@ -2817,7 +2816,6 @@ void store_wall(StoredWall *stored_wall, int lindex, int which) {
 int apply_stored_wall(StoredWall *stored_wall, int lindex, int which) {
     int bindex, mindex, windex;
     windex = (*l)[lindex].wall[which];
-    Wall *wall = &(*w)[windex];
 
     bindex = set_point((*stored_wall).bias.x, (*stored_wall).bias.y);
     if(bindex < 0) {
@@ -3128,15 +3126,33 @@ int join_lines(int sindex, int pindex) {
     return(prev_lindex);
 }
 
-int set_sector_point(int sindex, int pindex,
+int set_sector_point(int pindex,
                      float x, float y) {
-    int lindex = find_line(sindex, pindex);
-    if(lindex < 0) {
+    /* find lines with the same point and update them all to the new point */
+    int i;
+    Point *point;
+    Point s_point;
+    s_point.x = (*p)[pindex].x;
+    s_point.y = (*p)[pindex].y;
+
+    /* get the new point */
+    int new_pindex = set_point(x, y);
+    if(new_pindex < 0) {
         return(-1);
     }
 
-    (*p)[(*l)[lindex].point].x = x;
-    (*p)[(*l)[lindex].point].y = y;
+    /* search for all lines with the same original point and exchange their references to the new point */
+    /* this will also change the intended point the user pointed at */
+    for(i = 0; i < h.lines; i++) {
+        point = &(*p)[(*l)[i].point];
+        if(point->x == s_point.x && point->y == s_point.y) {
+            new_pindex = exchange_refs_point((*l)[i].point, new_pindex);
+            if(new_pindex < 0) {
+                return(-1);
+            }
+            (*l)[i].point = new_pindex;
+        }
+    }
 
     place_view_somewhere_sensible();
 
