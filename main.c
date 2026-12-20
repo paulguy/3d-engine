@@ -408,6 +408,12 @@ void set_point_cb(float x, float y) {
     }
 }
 
+void set_point_unique_cb(float x, float y) {
+    if(set_sector_point_unique(s_sector, s_point, x, y) < 0) {
+        fprintf(stderr, "Set point unique failed.\n");
+    }
+}
+
 int action_which;
 
 int find_texture_by_name(char *name) {
@@ -1089,8 +1095,30 @@ int readnames(const char *filename, char **buf, char ***names) {
     return(num);
 }
 
+void set_view_pos_cb(float x, float y) {
+    if(set_view_pos(x, y) < 0) {
+        fprintf(stderr, "View was moved somewhere else...\n");
+    }
+
+    fprintf(stderr, "Now at %f, %f in sector %d.\n", v.pos.x, v.pos.y, v.start);
+}
+
+void set_view_sector_cb(char *word) {
+    char *wordend = word;
+    int sindex;
+
+    EAT_SPACES(error)
+    GET_LONG(sindex, error)
+
+    if(set_view_sector(sindex) < 0) {
+        fprintf(stderr, "Failed to move to sector %d.\n", sindex);
+    } else {
+        fprintf(stderr, "Moved to sector %d.\n", sindex);
+    }
+error:
+}
+
 /* TODO: optimization scanner/cleaner
- *       function to go to arbitrary sector
  */
 
 int main(int argc, char **argv) {
@@ -1351,6 +1379,18 @@ int main(int argc, char **argv) {
                                 }
                             }
                             break;
+                        case SDLK_G:
+                            if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                fprintf(stderr, "Goto Sector.  Invalid sectors may place the view outside the sector.\n");
+                                print_view();
+                                fprintf(stderr, "Sector #: ");
+                                start_prompt(set_view_sector_cb);
+                            } else {
+                                fprintf(stderr, "Goto Position.  Invalid positions might return to sector 0.\n");
+                                print_view();
+                                prompt_point(set_view_pos_cb);
+                            }
+                            break;
                     }
 
                     if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_SHIFT) {
@@ -1494,15 +1534,21 @@ int main(int argc, char **argv) {
                             case SDLK_M:
                                 /* moving */
                                 if(target == SEL_POINT) {
-                                    fprintf(stderr, "Set Point: Point is at %f, %f.\n", (*p)[s_point].x, (*p)[s_point].y);
-                                    print_view();
-                                    prompt_point(set_point_cb);
+                                    if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
+                                        fprintf(stderr, "Set Point: Point is at %f, %f.\n", (*p)[s_point].x, (*p)[s_point].y);
+                                        print_view();
+                                        prompt_point(set_point_unique_cb);
+                                    } else {
+                                        fprintf(stderr, "Set Point: Point is at %f, %f.\n", (*p)[s_point].x, (*p)[s_point].y);
+                                        print_view();
+                                        prompt_point(set_point_cb);
+                                    }
                                 }
                                 break;
                             case SDLK_S:
                                 /* solidify */
-                                if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
-                                    if(target == SEL_SECTOR) {
+                                if(target == SEL_SECTOR) {
+                                    if(((SDL_KeyboardEvent *)&event)->mod & SDL_KMOD_CTRL) {
                                         if(solidify_sector(s_sector) < 0) {
                                             fprintf(stderr, "Solidify sector failed.\n");
                                         }

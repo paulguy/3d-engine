@@ -569,24 +569,37 @@ int find_sector_point(float x, float y) {
     return(-1);
 }
 
-void place_view_somewhere_sensible() {
-    int sindex, lindex;
+int set_view_sector(int sindex) {
     Sector *sector;
+    int lindex;
     Point *point;
+
+    if(sindex < 0 || sindex >= h.sectors) {
+        LOG("Sector %d out of range.\n", sindex);
+        return(-1);
+    }
+
+    v.pos.x = 0.0;
+    v.pos.y = 0.0;
+    v.start = sindex;
+    sector = &(*s)[sindex];
+    for(lindex = sector->firstline; lindex < sector->firstline + sector->lines; lindex++) {
+        point = &(*p)[(*l)[lindex].point];
+        v.pos.x += point->x;
+        v.pos.y += point->y;
+    }
+    v.pos.x /= sector->lines;
+    v.pos.y /= sector->lines;
+
+    return(0);
+}
+
+void place_view_somewhere_sensible() {
+    int sindex;
 
     sindex = find_sector_point(v.pos.x, v.pos.y);
     if(sindex < 0) {
-        v.pos.x = 0.0;
-        v.pos.y = 0.0;
-        v.start = 0;
-        sector = &(*s)[0];
-        for(lindex = sector->firstline; lindex < sector->firstline + sector->lines; lindex++) {
-            point = &(*p)[(*l)[lindex].point];
-            v.pos.x += point->x;
-            v.pos.y += point->y;
-        }
-        v.pos.x /= sector->lines;
-        v.pos.y /= sector->lines;
+        set_view_sector(0);
     } else {
         v.start = sindex;
     }
@@ -1099,6 +1112,8 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
     Point *s_point = sel_point < 0 ? NULL : &(*p)[sel_point];
     Line *s_line = sel_line < 0 ? NULL : &(*l)[sel_line];
     Sector *s_sector = sel_sector < 0 ? NULL : &(*s)[sel_sector];
+    Line *last_line = NULL;
+    Point last_hit;
 #endif
     Sector *sector;
     float offset;
@@ -1257,6 +1272,10 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                         color |= ((color & 0x124) >> 1) | ((color & 0x124) >> 2); /* mask overflow bits over color bits */
                     }
 #ifdef EDITOR
+                    /* make sure these are correct */
+                    wx = v.pos.x + (slope.x * z);
+                    wy = v.pos.y + (slope.y * z);
+
                     if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
                         if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
                             color = ~color;
@@ -1280,6 +1299,23 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                             color = ~color;
                         }
                     }
+
+                    if((line == h_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
+                       (last_line == h_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
+                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                            color = ~color;
+                        }
+                    }
+
+                    if((line == s_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
+                       (last_line == s_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
+                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                            color = ~color;
+                        }
+                    }
+
+                    /* set this back to what it should be in parallax mode, this is reset to what it should be in nonparallax mode */
+                    wx = (float)x / width * x_ratio * ceiling_dim;
 #endif
                     pixels[y * pitch + x] = 0xC0 | ((color & 0xC0) >> 2) | ((color & 0x18) >> 1) | (color & 0x03); /* shift bits in */
                 }
@@ -1340,6 +1376,9 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                         color |= ((color & 0x124) >> 1) | ((color & 0x124) >> 2); /* mask overflow bits over color bits */
                     }
 #ifdef EDITOR
+                    wx = v.pos.x + (slope.x * z);
+                    wy = v.pos.y + (slope.y * z);
+
                     if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
                         if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
                             color = ~color;
@@ -1363,6 +1402,22 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                             color = ~color;
                         }
                     }
+
+                    if((line == h_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
+                       (last_line == h_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
+                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                            color = ~color;
+                        }
+                    }
+
+                    if((line == s_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
+                       (last_line == s_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
+                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                            color = ~color;
+                        }
+                    }
+
+                    wx = (float)x / width * x_ratio * ceiling_dim;
 #endif
                     pixels[y * pitch + x] = 0xC0 | ((color & 0xC0) >> 2) | ((color & 0x18) >> 1) | (color & 0x03); /* shift bits in */
                 }
@@ -1627,6 +1682,11 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                 break;
             }
 
+#ifdef EDITOR
+            last_line = line;
+            last_hit.x = hit.x;
+            last_hit.y = hit.y;
+#endif
             pos.x = hit.x;
             pos.y = hit.y;
         }
@@ -3082,13 +3142,17 @@ int find_line(int sindex, int pindex) {
 
 int join_lines(int sindex, int pindex) {
     /* delete a point from a line and connecting the 2 points together */
+
     int lindex, prev_lindex, other_lindex;
     Line *line;
-
-    lindex = find_line(sindex, pindex);
+    int i;
 
     Sector *sector = &(*s)[sindex];
     Sector *other_sector;
+
+    lindex = find_line(sindex, pindex);
+    /* find the other line this would be joined with */
+    prev_lindex = get_prev_lindex(sector, lindex);
 
     if(sector->lines <= 3) {
         /* don't let a sector have less than 3 points */
@@ -3096,12 +3160,21 @@ int join_lines(int sindex, int pindex) {
         return(-1);
     }
 
-    /* find the other line this would be joined with */
-    prev_lindex = get_prev_lindex(sector, lindex);
-
-    /* if this line has a sector on the other side, delete the line that shares the point */
     line = &(*l)[lindex];
-    if(line->sector != NO_SECTOR) {
+    if(line->sector != NO_SECTOR || (*l)[prev_lindex].sector != NO_SECTOR) {
+        /* if more than 2 lines share this point and this point's lines share a sector, there isn't anything sensible to do */
+        int shared = 0;
+        for(i = 0; i < h.lines; i++) {
+            if((*l)[i].point == pindex) {
+                shared++;
+                if(shared > 2) {
+                    LOG("Point shared with more than 2 sectors, no sensible course of action.\n");
+                    return(-1);
+                }
+            }
+        }
+
+        /* if this line has a sector on the other side, delete the line that shares the point */
         /* get this pointer first in case the line pointer moves */
         other_sector = &(*s)[line->sector];
         other_lindex = find_line(line->sector, pindex);
@@ -3122,6 +3195,11 @@ int join_lines(int sindex, int pindex) {
         return(-1);
     }
     sector->lines--;
+
+    /* deref the point */
+    if(deref_point(pindex) < 0) {
+        return(-1);
+    }
 
     return(prev_lindex);
 }
@@ -3155,6 +3233,41 @@ int set_sector_point(int pindex,
     }
 
     place_view_somewhere_sensible();
+
+    return(0);
+}
+
+int set_sector_point_unique(int sindex, int pindex,
+                            float x, float y) {
+    /* set the sector point by making a new unique point and leaving other sectors sharing the point unchanged */
+    /* only allow this if neither of the lines are linked */
+
+    int lindex, prev_lindex;
+    int new_pindex;
+    Line *line;
+
+    lindex = find_line(sindex, pindex);
+    if(lindex < 0) {
+        return(-1);
+    }
+    line = &(*l)[lindex];
+
+    prev_lindex = get_prev_lindex(&(*s)[sindex], lindex);
+    if(line->sector != NO_SECTOR || (*l)[prev_lindex].sector != NO_SECTOR) {
+        LOG("WARNING: Point line is linked to sector, you will probably need to fix neighboring sector lines sharing this point.\n");
+    }
+
+    new_pindex = set_point(x, y);
+    if(new_pindex < 0) {
+        return(-1);
+    }
+
+    new_pindex = exchange_refs_point(line->point, new_pindex);
+    if(new_pindex < 0) {
+        return(-1);
+    }
+
+    line->point = new_pindex;
 
     return(0);
 }
@@ -3208,10 +3321,12 @@ int set_line_bias(int lindex, int which,
         return(-1);
     }
 
+    /*
     new_pindex = exchange_refs_point(wall->bias, new_pindex);
     if(new_pindex < 0) {
         return(-1);
     }
+    */
 
     if(set_line_wall(lindex, which,
                      wall->texture, wall->shade, new_pindex, wall->transform)) {
@@ -3231,10 +3346,12 @@ int set_line_transform(int lindex, int which,
         return(-1);
     }
 
+    /*
     new_m32index = exchange_refs_matrix3x2(wall->transform, new_m32index);
     if(new_m32index < 0) {
         return(-1);
     }
+    */
 
     if(set_line_wall(lindex, which,
                      wall->texture, wall->shade, wall->bias, new_m32index) < 0) {
@@ -3726,10 +3843,12 @@ int set_sector_bias(int sindex, int which,
         return(-1);
     }
 
+    /*
     new_pindex = exchange_refs_point(flat->bias, new_pindex);
     if(new_pindex < 0) {
         return(-1);
     }
+    */
 
     if(set_sector_flat(sindex, which,
                        flat->texture, flat->shade, new_pindex, flat->transform) < 0) {
@@ -3749,10 +3868,12 @@ int set_sector_transform(int sindex, int which,
         return(-1);
     }
 
+    /*
     new_m22index = exchange_refs_point(flat->transform, new_m22index);
     if(new_m22index < 0) {
         return(-1);
     }
+    */
 
     if(set_sector_flat(sindex, which,
                        flat->texture, flat->shade, flat->bias, new_m22index) < 0) {
@@ -3973,6 +4094,18 @@ int set_view(int index) {
     }
 
     apply_view_data(&(*vs)[index]);
+
+    return(0);
+}
+
+int set_view_pos(float x, float y) {
+    v.pos.x = x;
+    v.pos.y = y;
+    place_view_somewhere_sensible();
+
+    if(v.pos.x != x || v.pos.y != y) {
+        return(-1);
+    }
 
     return(0);
 }

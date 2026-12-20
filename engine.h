@@ -183,6 +183,9 @@ int add_view(float x, float y, float angle, float startheight, float fov);
 int delete_view(int index);
 int set_view(int index);
 
+int set_view_pos(float x, float y);
+int set_view_sector(int sindex);
+
 /* these shouldn't need to be accessible outside of editor mode */
 extern Header h;
 extern Point (*p)[];
@@ -203,6 +206,8 @@ int split_line(int sindex, int lindex);
 int join_lines(int sindex, int pindex);
 int set_sector_point(int pindex,
                      float x, float y);
+int set_sector_point_unique(int sindex, int pindex,
+                            float x, float y);
 int set_line_texture(int lindex, int which,
                      unsigned char texture);
 int set_line_shade(int lindex, int which,
