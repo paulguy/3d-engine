@@ -114,6 +114,12 @@ typedef struct {
     float fov;
 } View;
 
+typedef enum {
+    SEL_POINT = 0,
+    SEL_LINE,
+    SEL_SECTOR
+} SelectionTarget;
+
 extern unsigned char mapnum;
 extern int waypoint;
 
@@ -132,6 +138,7 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
 #ifdef EDITOR
                    , int hl_point, int hl_line, int hl_sector
                    , int sel_point, int sel_line, int sel_sector
+                   , SelectionTarget target
 #endif
         );
 void engine_turn(float angle);

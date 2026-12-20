@@ -1099,10 +1099,15 @@ void set_tex(unsigned char num,
     }
 }
 
+#ifdef EDITOR
+int find_opposite_line(int sindex, int lindex);
+#endif
+
 void engine_render(unsigned char *pixels, int width, int height, int pitch
 #ifdef EDITOR
                    , int hl_point, int hl_line, int hl_sector
                    , int sel_point, int sel_line, int sel_sector
+                   , SelectionTarget target
 #endif
         ) {
 #ifdef EDITOR
@@ -1112,6 +1117,11 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
     Point *s_point = sel_point < 0 ? NULL : &(*p)[sel_point];
     Line *s_line = sel_line < 0 ? NULL : &(*l)[sel_line];
     Sector *s_sector = sel_sector < 0 ? NULL : &(*s)[sel_sector];
+    Line *other_s_line = NULL;
+    if(sel_line >= 0) {
+        int other_sel_line = find_opposite_line(sel_sector, sel_line);
+        other_s_line = other_sel_line < 0 ? NULL : &(*l)[other_sel_line];
+    }
     Line *last_line = NULL;
     Point last_hit;
 #endif
@@ -1276,41 +1286,47 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                     wx = v.pos.x + (slope.x * z);
                     wy = v.pos.y + (slope.y * z);
 
-                    if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
+                    if(target == SEL_POINT) {
+                        if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
+                        }
+
+                        if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 
-                    if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                    if(target == SEL_SECTOR) {
+                        if(sector == h_sector) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
+                        }
+
+                        if(sector == s_sector) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 
-                    if(sector == h_sector) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
+                    if(target == SEL_LINE) {
+                        if((line == h_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
+                           (last_line == h_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
                         }
-                    }
 
-                    if(sector == s_sector) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
-                        }
-                    }
-
-                    if((line == h_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
-                       (last_line == h_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
-                        }
-                    }
-
-                    if((line == s_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
-                       (last_line == s_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                        if(((line == s_line || line == other_s_line) && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
+                           ((last_line == s_line || last_line == other_s_line) && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 
@@ -1379,41 +1395,47 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                     wx = v.pos.x + (slope.x * z);
                     wy = v.pos.y + (slope.y * z);
 
-                    if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
+                    if(target == SEL_POINT) {
+                        if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
+                        }
+
+                        if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 
-                    if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                    if(target == SEL_SECTOR) {
+                        if(sector == h_sector) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
+                        }
+
+                        if(sector == s_sector) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 
-                    if(sector == h_sector) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
+                    if(target == SEL_LINE) {
+                        if((line == h_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
+                           (last_line == h_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
                         }
-                    }
 
-                    if(sector == s_sector) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
-                        }
-                    }
-
-                    if((line == h_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
-                       (last_line == h_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
-                        }
-                    }
-
-                    if((line == s_line && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
-                       (last_line == s_line && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                        if(((line == s_line || line == other_s_line) && fabsf(hit.x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(hit.y - wy) < HIGHLIGHT_LINE_THICKNESS) ||
+                           ((last_line == s_line || last_line == other_s_line) && fabsf(wx - last_hit.x) < HIGHLIGHT_LINE_THICKNESS && fabsf(wy - last_hit.y) < HIGHLIGHT_LINE_THICKNESS)) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 
@@ -1490,27 +1512,31 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                         color |= ((color & 0x124) >> 1) | ((color & 0x124) >> 2); /* mask overflow bits over color bits */
                     }
 #ifdef EDITOR
-                    if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
+                    if(target == SEL_POINT) {
+                        if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
+                        }
+
+                        if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 
-                    if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                    if(target == SEL_LINE) {
+                        if(line == h_line) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
                         }
-                    }
 
-                    if(line == h_line) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
-                        }
-                    }
-
-                    if(line == s_line) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                        if(line == s_line) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 #endif
@@ -1561,27 +1587,31 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                         color |= ((color & 0x124) >> 1) | ((color & 0x124) >> 2); /* mask overflow bits over color bits */
                     }
 #ifdef EDITOR
-                    if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
+                    if(target == SEL_POINT) {
+                        if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
+                        }
+
+                        if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 
-                    if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                    if(target == SEL_LINE) {
+                        if(line == h_line) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
                         }
-                    }
 
-                    if(line == h_line) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
-                        }
-                    }
-
-                    if(line == s_line) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                        if(line == s_line) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 #endif
@@ -1648,27 +1678,31 @@ void engine_render(unsigned char *pixels, int width, int height, int pitch
                         color |= ((color & 0x124) >> 1) | ((color & 0x124) >> 2); /* mask overflow bits over color bits */
                     }
 #ifdef EDITOR
-                    if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
+                    if(target == SEL_POINT) {
+                        if(h_point != NULL && fabsf(h_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(h_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
+                        }
+
+                        if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
-
-                    if(s_point != NULL && fabsf(s_point->x - wx) < HIGHLIGHT_LINE_THICKNESS && fabsf(s_point->y - wy) < HIGHLIGHT_LINE_THICKNESS) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                        
+                    if(target == SEL_LINE) {
+                        if(line == h_line) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
+                                color = ~color;
+                            }
                         }
-                    }
 
-                    if(line == h_line) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == HIGHLIGHT_PHASE) {
-                            color = ~color;
-                        }
-                    }
-
-                    if(line == s_line) {
-                        if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
-                            color = ~color;
+                        if(line == s_line) {
+                            if((x ^ y) % HIGHLIGHT_DENSITY == SELECTION_PHASE) {
+                                color = ~color;
+                            }
                         }
                     }
 #endif

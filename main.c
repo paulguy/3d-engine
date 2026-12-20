@@ -123,12 +123,6 @@ int word_is(char *word, char *wordend, char *compare) {
     return(memcmp(word, compare, len) == 0);
 }
 
-typedef enum {
-    SEL_POINT = 0,
-    SEL_LINE,
-    SEL_SECTOR
-} SelectionTarget;
-
 const SelectionTarget NEXT_TARGET[] = {
     SEL_LINE,
     SEL_SECTOR,
@@ -1245,12 +1239,7 @@ int main(int argc, char **argv) {
         }
 
         engine_render((unsigned char *)(surface->pixels), surface->w, surface->h, surface->pitch,
-                      target == SEL_POINT ? h_point : -1,
-                      target == SEL_LINE ? h_line : -1,
-                      target == SEL_SECTOR ? h_sector : -1,
-                      target == SEL_POINT ? s_point : -1,
-                      target == SEL_LINE ? s_line : -1,
-                      target == SEL_SECTOR ? s_sector : -1);
+                      h_point, h_line, h_sector, s_point, s_line, s_sector, target);
 
         SDL_UnlockSurface(surface);
 
